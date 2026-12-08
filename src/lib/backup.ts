@@ -77,7 +77,9 @@ export async function runBackup(adapter: VaultAdapter): Promise<BackupEntry> {
     `cd ${shellQuote(root)}`,
     // .git 제외 — git 히스토리는 그 자체가 백업이라 zip 에 또 넣으면 중복(백업
     // 크기 ~절반 절감). 복구는 md 파일 내용 기준이고 히스토리는 .git 이 보관.
-    `zip -rq ${shellQuote(absTmp)} . -x ${shellQuote(`${BACKUP_DIR}/*`)} -x ${shellQuote(BACKUP_DIR)} -x '.git/*' -x '.git' -x '.DS_Store' -x '**/.DS_Store'`,
+    // _audio(회의 녹음)·_archive(보관 파일) 제외 — 대용량 바이너리라 백업 1개가
+    // 2GB→27GB 로 불어나 디스크·iCloud 를 먹던 사고(2026-11-22~24) 이후. 백업은 md 용.
+    `zip -rq ${shellQuote(absTmp)} . -x ${shellQuote(`${BACKUP_DIR}/*`)} -x ${shellQuote(BACKUP_DIR)} -x '.git/*' -x '.git' -x '_audio/*' -x '_audio' -x '_archive/*' -x '_archive' -x '.DS_Store' -x '**/.DS_Store'`,
   ].join(" && ");
 
   const result = await runShellCommand("sh", ["-lc", cmd]);

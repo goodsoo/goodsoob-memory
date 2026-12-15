@@ -425,3 +425,19 @@ describe("runJob corrections (단계 4~5)", () => {
     expect(calls).toEqual([]);
   });
 });
+
+// 회사/개인 판정 → corrections 계정 (2026-12-15)
+import { scopeOf as _scopeOf } from "./jobRunner";
+import { mkdtempSync as _mkd, mkdirSync as _mk, writeFileSync as _wf } from "node:fs";
+import { tmpdir as _tmp } from "node:os";
+import { join as _join } from "node:path";
+import { test as _test, expect as _expect } from "bun:test";
+_test("scopeOf: .scope 라벨을 읽고, 없거나 깨지면 null", () => {
+  const v = _mkd(_join(_tmp(), "scope-"));
+  _mk(_join(v, "_audio", ".scope"), { recursive: true });
+  _wf(_join(v, "_audio", ".scope", "a.json"), JSON.stringify({ scope: "company" }));
+  _wf(_join(v, "_audio", ".scope", "b.json"), "{깨짐");
+  _expect(_scopeOf(v, "a")).toBe("company");
+  _expect(_scopeOf(v, "b")).toBeNull();
+  _expect(_scopeOf(v, "c")).toBeNull();
+});

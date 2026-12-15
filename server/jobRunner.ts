@@ -66,7 +66,7 @@ export interface StepExecutors {
   /** normalize.py glossary file file (in-place) → stdout 리포트 */
   normalize(glossary: string, file: string): Promise<string>;
   /** claude -p (prompt 는 stdin) → stdout */
-  claude(prompt: string, timeoutMs: number): Promise<string>;
+  claude(prompt: string, timeoutMs: number, account?: "company" | "personal"): Promise<string>;
   /** anchor_offsets.py tr.json corrections.json → stdout anchored JSON */
   anchor(trJson: string, correctionsJson: string): Promise<string>;
 }
@@ -101,6 +101,15 @@ export const OVERLAP_TURNS = 2;
 
 export function defaultPromptPath(): string {
   return join(homedir(), ".claude/skills/transcribe/scripts/corrections_prompt.md");
+}
+
+/** 녹음 회사/개인 판정 (transcribe/scripts/classify_scope.py 가 씀). 없거나 깨지면 null. */
+export function scopeOf(vaultDir: string, base: string): string | null {
+  try {
+    return JSON.parse(readFileSync(join(vaultDir, "_audio", ".scope", `${base}.json`), "utf8")).scope ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function sttDirOf(vaultDir: string, base: string): string {
@@ -426,6 +435,10 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
     await update({ chunks: chunks.length, failedChunks: undefined, anchorMisses: undefined, error: undefined });
 
     const timeoutMs = opts.claudeTimeoutMs ?? CLAUDE_TIMEOUT_MS;
+    // 회사 판정(_audio/.scope/<base>.json scope=company) 녹음은 회사 계정(~/.claude-b)으로 — 개인 토큰 절약
+    // (캡틴 2026-12-15 "회사토큰 써도 되는 건 최대한 써야 해. 개인토큰이 더 적어"). 라벨 없음·개인·애매 = 개인 계정.
+    const account = scopeOf(vaultDir, base) === "company" ? "company" : "personal";
+    log(`corrections 계정: ${account}`);
     const failed: number[] = [];
     for (const n of todo) {
       await step(`corrections ${n}/${chunks.length}`);
@@ -433,7 +446,7 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
       let ok = false;
       for (let attempt = 1; attempt <= 2 && !ok; attempt++) {
         try {
-          const out = await exec.claude(prompt, timeoutMs);
+          const out = await exec.claude(prompt, timeoutMs, account);
           results.set(n, parseCorrections(out));
           ok = true;
         } catch (e) {

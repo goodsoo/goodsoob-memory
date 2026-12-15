@@ -91,7 +91,9 @@ export function defaultExecutors(): StepExecutors {
     anchor: (trJson, corr) => run(BREW_PY, [join(S, "anchor_offsets.py"), trJson, corr], { timeoutMs: 10 * MIN }),
     // /tmp 에서 실행 → 프로젝트 CLAUDE.md/memory 미로드, --strict-mcp-config → MCP 0개 (claude.ts 와 동일).
     // `claude -p` 는 인자 없이 stdin 을 프롬프트로 읽는다.
-    claude: (prompt, timeoutMs) =>
-      run("/bin/bash", ["-lc", "cd /tmp && claude -p --strict-mcp-config"], { timeoutMs, stdin: prompt, group: true, label: "claude -p" }),
+    // account=company → 회사 계정(CLAUDE_CONFIG_DIR=~/.claude-b) — 회사 녹음 교정은 회사 토큰으로(2026-12-15).
+    claude: (prompt, timeoutMs, account) =>
+      run("/bin/bash", ["-lc", account === "company" ? 'cd /tmp && CLAUDE_CONFIG_DIR="$HOME/.claude-b" claude -p --strict-mcp-config' : "cd /tmp && claude -p --strict-mcp-config"],
+        { timeoutMs, stdin: prompt, group: true, label: account === "company" ? "claude -p (회사)" : "claude -p" }),
   };
 }

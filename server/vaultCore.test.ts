@@ -108,6 +108,32 @@ describe("VaultCore git 레이어", () => {
     expect(meta.size).toBe(2);
   });
 
+  it("자동 커밋은 서버가 쓴 경로만 — 다른 세션의 미커밋·스테이징 파일은 안 섞는다", async () => {
+    const core = makeCore();
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(join(dir, "foreign.md"), "다른 세션이 쓴 것");
+    writeFileSync(join(dir, "staged.md"), "다른 세션이 스테이징한 것");
+    execFileSync("git", ["add", "staged.md"], { cwd: dir });
+    await core.write("mine.md", "서버가 쓴 것");
+    await core.flushCommit();
+    const files = execFileSync("git", ["show", "--name-only", "--format=", "HEAD"], { cwd: dir, encoding: "utf8" })
+      .trim().split("\n");
+    expect(files).toEqual(["mine.md"]);
+    const status = execFileSync("git", ["status", "--porcelain"], { cwd: dir, encoding: "utf8" });
+    expect(status).toContain("?? foreign.md");
+    expect(status).toContain("A  staged.md");
+  });
+
+  it("만들었다 지운 경로가 섞여도 나머지는 커밋된다", async () => {
+    const core = makeCore(10000);
+    await core.write("tmp.md", "x");
+    await core.delete("tmp.md");
+    await core.write("real.md", "y");
+    await core.flushCommit();
+    const files = execFileSync("git", ["show", "--name-only", "--format=", "HEAD"], { cwd: dir, encoding: "utf8" });
+    expect(files).toContain("real.md");
+  });
+
   it("delete 는 lossless — 파일은 사라져도 git 히스토리로 복구", async () => {
     const core = makeCore();
     await core.write("gone.md", "keep me");

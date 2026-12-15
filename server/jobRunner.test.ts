@@ -431,7 +431,7 @@ import { scopeOf as _scopeOf } from "./jobRunner";
 import { mkdtempSync as _mkd, mkdirSync as _mk, writeFileSync as _wf } from "node:fs";
 import { tmpdir as _tmp } from "node:os";
 import { join as _join } from "node:path";
-import { test as _test, expect as _expect } from "bun:test";
+import { test as _test, expect as _expect } from "vitest";
 _test("scopeOf: .scope 라벨을 읽고, 없거나 깨지면 null", () => {
   const v = _mkd(_join(_tmp(), "scope-"));
   _mk(_join(v, "_audio", ".scope"), { recursive: true });

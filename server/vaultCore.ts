@@ -349,8 +349,19 @@ export class VaultCore {
       paths.length === 1
         ? `vault: ${paths[0]}`
         : `vault: ${paths.length}개 변경 (${paths[0]} 외)`;
-    // add 범위 = subtree 지정 시 그 prefix 만, 아니면 변경 path 만 (전체 add 회피).
-    const addArgs = this.subtree ? [this.subtree] : ["-A"];
+    // add·commit 범위 = subtree 지정 시 그 prefix 만, 아니면 이 서버가 쓴 path 만.
+    // 예전엔 subtree 없을 때 `add -A` + 경로 없는 commit 이라, brain 의 다른 세션이 아직 안 커밋한 파일까지
+    // "vault: _audio/…" 메시지로 쓸어 담았다(2026-12-15 research/uiux-signals 55개가 job.json 커밋에 섞여 발견).
+    // `commit -- <경로>`(= --only)라 다른 세션이 스테이징해 둔 파일도 안 섞인다.
+    // 만들었다 바로 지운(추적 안 된) 경로는 pathspec 오류로 add 전체를 실패시키므로 뺀다.
+    const live: string[] = [];
+    for (const p of paths) {
+      if (existsSync(join(this.root, p))) { live.push(p); continue; }
+      try { if ((await this.gitExec(["ls-files", "--", p])).trim()) live.push(p); } catch { /* 무시 */ }
+    }
+    const scope = this.subtree ? [this.subtree] : live;
+    if (scope.length === 0) return;
+    const addArgs = ["-A", "--", ...scope];
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         await this.gitExec(["add", ...addArgs]);
@@ -360,11 +371,13 @@ export class VaultCore {
           "--allow-empty-message",
           "-m",
           msg,
+          "--",
+          ...scope,
         ]);
         return;
       } catch (e) {
         const emsg = (e as Error).message || "";
-        if (/nothing to commit/.test(emsg)) return; // 정상 (변경 없음)
+        if (/nothing to commit|no changes added|did not match any file/.test(emsg)) return; // 정상 (변경 없음 — 만들었다 지운 파일 등)
         if (isGitLockError(emsg) && attempt < 4) {
           await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
           continue;

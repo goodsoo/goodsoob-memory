@@ -105,6 +105,7 @@ export function inferImageExtension(url: string): string {
 export function planImagePaths(
   slug: string,
   images: ExtractedPRImage[],
+  dir: string = PORTFOLIO_DIR, // 카드가 있는 폴더(public/_portfolio 또는 personal/_portfolio)
 ): Array<{ image: ExtractedPRImage; relPath: string }> {
   const counters = { before: 0, after: 0, other: 0 };
   return images.map((img) => {
@@ -120,6 +121,6 @@ export function planImagePaths(
       counters.other++;
       name = `img-${counters.other}.${ext}`;
     }
-    return { image: img, relPath: `${PORTFOLIO_DIR}/_attachments/${slug}/${name}` };
+    return { image: img, relPath: `${dir}/_attachments/${slug}/${name}` };
   });
 }

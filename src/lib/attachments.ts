@@ -1,7 +1,7 @@
 // 메모 본문 (편집 모드 textarea) 안 이미지 paste / drag&drop 저장 helpers.
 //
-// 저장 경로: 메모(baseDir="") = 보관함 `보관함/{public|personal}/_attachments/{slug}/{N}.{ext}`
-// (brain 밖 — src/lib/paths.ts. scope = 메모가 `public/…` 면 public, 아니면 personal), slug = 메모 uid.
+// 저장 경로: 메모(baseDir="") = 보관함 `보관함/{public|personal|미분류}/_attachments/{slug}/{N}.{ext}`
+// (brain 밖 — src/lib/paths.ts. scope = 메모가 속한 brain 칸), slug = 메모 uid.
 // 포트폴리오(baseDir=PORTFOLIO_DIR)는 brain 안 `{baseDir}/_attachments/{slug}/before-N.{ext}`.
 //
 // 본문에는 vault root 기준 상대 path 로 `![](보관함/personal/_attachments/{slug}/{N}.{ext})`
@@ -10,8 +10,7 @@
 import type { VaultAdapter } from "./vault/adapter";
 import {
   ATTACHMENTS_DIRNAME,
-  BRAIN_PERSONAL,
-  BRAIN_PUBLIC,
+  BRAIN_ROOTS,
   attachmentScopeOfPage,
   attachmentsRel,
 } from "./paths";
@@ -113,7 +112,7 @@ export function extractAttachmentRefs(body: string): string[] {
   return out;
 }
 
-// orphan = (baseDir="" 면 보관함 public·personal 의 `_attachments/*/*`, 아니면 `{baseDir}/_attachments/*/*`) 안 첨부 파일 중 활성 + 휴지통 메모 어디서도
+// orphan = (baseDir="" 면 보관함 public·personal·미분류 의 `_attachments/*/*`, 아니면 `{baseDir}/_attachments/*/*`) 안 첨부 파일 중 활성 + 휴지통 메모 어디서도
 // 참조 안 하는 것. 휴지통도 검사 — 복원 시 깨짐 방지. 호출자가 결과 받아 size 합산이나
 // 삭제 결정.
 export async function findOrphanAttachments(
@@ -122,7 +121,7 @@ export async function findOrphanAttachments(
 ): Promise<string[]> {
   const attachmentsRoots = baseDir
     ? [`${baseDir}/${ATTACHMENTS_DIRNAME}`]
-    : [attachmentsRel(BRAIN_PUBLIC), attachmentsRel(BRAIN_PERSONAL)];
+    : BRAIN_ROOTS.map((r) => attachmentsRel(r));
   const files: string[] = [];
   for (const root of attachmentsRoots) {
     try {

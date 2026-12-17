@@ -78,13 +78,19 @@ describe("nextAttachmentIndex", () => {
 
 describe("saveAttachment — scope", () => {
   const blob = () => new Blob([new Uint8Array([1])], { type: "image/png" });
-  it("public/ 메모의 첨부는 보관함/public, pagePath 없으면 personal", async () => {
+  it("메모의 첨부는 그 메모가 속한 칸(public·personal·미분류) 보관함, pagePath 없으면 미분류", async () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
     expect(await saveAttachment(a, { baseDir: "", pagePath: "public/angel-robotics/x.md", slug: "u1", file: blob() })).toBe(
       "보관함/public/_attachments/u1/1.png",
     );
-    expect(await saveAttachment(a, { baseDir: "", slug: "u2", file: blob() })).toBe("보관함/personal/_attachments/u2/1.png");
+    expect(await saveAttachment(a, { baseDir: "", pagePath: "personal/notes/y.md", slug: "u3", file: blob() })).toBe(
+      "보관함/personal/_attachments/u3/1.png",
+    );
+    expect(await saveAttachment(a, { baseDir: "", pagePath: "미분류/확인필요/z.md", slug: "u4", file: blob() })).toBe(
+      "보관함/미분류/_attachments/u4/1.png",
+    );
+    expect(await saveAttachment(a, { baseDir: "", slug: "u2", file: blob() })).toBe("보관함/미분류/_attachments/u2/1.png");
   });
   it("baseDir 지정(포트폴리오)은 brain 안 {baseDir}/_attachments", async () => {
     const a = createMemoryAdapter();

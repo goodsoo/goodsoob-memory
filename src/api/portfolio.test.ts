@@ -803,3 +803,90 @@ describe("syncPortfolio — 본인 수정 필드 보존 (v2.2 3A, design test #8
     );
   });
 });
+
+describe("포트폴리오 카드 폴더 — public(회사 저장소)·personal 두 곳 (캡틴 2026-12-17)", () => {
+  const companyRepos = { orgs: ["agr-aift"], names: ["phai-studio", "goodsoob-tower"] };
+  const search = (nameWithOwner: string, number: number) =>
+    mkSearchResult({
+      number,
+      url: `https://github.com/${nameWithOwner}/pull/${number}`,
+      repository: { nameWithOwner },
+    });
+
+  it("sync: 회사 저장소 카드는 public/_portfolio, 나머지는 personal/_portfolio", async () => {
+    const adapter = createMemoryAdapter();
+    adapter.setRoot("/vault");
+    const searchFn = async () => [
+      search("AGR-AIFT/angel-wing", 46),
+      search("goodsoo/phai-studio", 903),
+      search("goodsoo/goodsoob-tower", 146),
+      search("goodsoo/goodsoob-memory", 134),
+    ];
+    await syncPortfolio(adapter, {
+      searchFn,
+      enrichFn: async () => mkDetail(),
+      companyRepos,
+    });
+    expect(await adapter.exists("public/_portfolio/AGR-AIFT-angel-wing-46.md")).toBe(true);
+    expect(await adapter.exists("public/_portfolio/goodsoo-phai-studio-903.md")).toBe(true);
+    expect(await adapter.exists("public/_portfolio/goodsoo-goodsoob-tower-146.md")).toBe(true);
+    expect(await adapter.exists("personal/_portfolio/goodsoo-goodsoob-memory-134.md")).toBe(true);
+    expect(await adapter.exists("personal/_portfolio/goodsoo-phai-studio-903.md")).toBe(false);
+  });
+
+  it("scanPortfolio·readPortfolioWork 가 두 폴더를 모두 읽는다", async () => {
+    const adapter = createMemoryAdapter();
+    adapter.setRoot("/vault");
+    await syncPortfolio(adapter, {
+      searchFn: async () => [search("goodsoo/phai-studio", 1), search("goodsoo/goodsoob-growth", 2)],
+      enrichFn: async () => mkDetail(),
+      companyRepos,
+    });
+    const all = await scanPortfolio(adapter);
+    expect(all.map((w) => w.prSlug).sort()).toEqual(["goodsoo-goodsoob-growth-2", "goodsoo-phai-studio-1"]);
+    expect(all.find((w) => w.prSlug === "goodsoo-phai-studio-1")?.filePath).toBe(
+      "public/_portfolio/goodsoo-phai-studio-1.md",
+    );
+    expect(await readPortfolioWork(adapter, "goodsoo-phai-studio-1")).not.toBeNull();
+    expect(await readPortfolioWork(adapter, "goodsoo-goodsoob-growth-2")).not.toBeNull();
+  });
+
+  it("기존 카드는 있던 폴더를 유지 (목록이 바뀌어도 옮기지 않음) + 첨부는 카드 폴더 쪽", async () => {
+    const adapter = createMemoryAdapter();
+    adapter.setRoot("/vault");
+    await syncPortfolio(adapter, {
+      searchFn: async () => [search("goodsoo/phai-studio", 7)],
+      enrichFn: async () => mkDetail({ body: "![before](https://example.com/a.png)" }),
+      downloadFn: async (relPath) => {
+        await adapter.write(relPath, "x");
+      },
+      // 첫 sync 땐 목록이 비어 personal 로 감
+    });
+    expect(await adapter.exists("personal/_portfolio/goodsoo-phai-studio-7.md")).toBe(true);
+    await syncPortfolio(adapter, {
+      searchFn: async () => [search("goodsoo/phai-studio", 7)],
+      enrichFn: async () => mkDetail(),
+      companyRepos,
+    });
+    expect(await adapter.exists("personal/_portfolio/goodsoo-phai-studio-7.md")).toBe(true);
+    expect(await adapter.exists("public/_portfolio/goodsoo-phai-studio-7.md")).toBe(false);
+  });
+
+  it("회사 카드 첨부 이미지는 public/_portfolio/_attachments 아래", async () => {
+    const adapter = createMemoryAdapter();
+    adapter.setRoot("/vault");
+    await syncPortfolio(adapter, {
+      searchFn: async () => [search("goodsoo/phai-studio", 8)],
+      enrichFn: async () => mkDetail({ body: "## Before\n![before](https://example.com/a.png)" }),
+      downloadFn: async (relPath) => {
+        await adapter.write(relPath, "x");
+      },
+      companyRepos,
+    });
+    const card = await readPortfolioWork(adapter, "goodsoo-phai-studio-8");
+    expect(card?.frontmatter.screenshots[0]?.path).toBe(
+      "public/_portfolio/_attachments/goodsoo-phai-studio-8/before-1.png",
+    );
+    expect(attachmentsDirFor("x", "public/_portfolio")).toBe("public/_portfolio/_attachments/x");
+  });
+});

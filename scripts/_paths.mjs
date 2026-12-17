@@ -10,9 +10,10 @@ export function archiveRootOf(vaultRoot) {
   return process.env.ARCHIVE_DIR ?? join(dirname(vaultRoot.replace(/\/+$/, "")), ARCHIVE_MOUNT);
 }
 
-/** 노트 path(vault rel) → 첨부 scope. `public/…` 만 public, 나머지 personal. */
+/** 노트 path(vault rel) → 첨부 칸. 최상위 폴더가 public·personal·미분류면 그대로, 모르면 미분류(애매하면 personal 폐기). */
 export function attachmentScopeOfPage(pageRel) {
-  return pageRel && pageRel.split("/")[0] === "public" ? "public" : "personal";
+  const top = pageRel ? pageRel.split("/")[0] : "";
+  return ["public", "personal", "미분류"].includes(top) ? top : "미분류";
 }
 
 /** vault rel(`보관함/…` 포함) → 절대경로. */
@@ -22,7 +23,7 @@ export function absOfRel(vaultRoot, rel) {
     : join(vaultRoot, rel);
 }
 
-/** 노트 첨부 폴더 rel — `보관함/{public|personal}/_attachments/{uid}`. */
+/** 노트 첨부 폴더 rel — `보관함/{public|personal|미분류}/_attachments/{uid}`. */
 export function attachmentDirRel(pageRel, uid) {
   return `${ARCHIVE_MOUNT}/${attachmentScopeOfPage(pageRel)}/_attachments/${uid}`;
 }

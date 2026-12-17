@@ -21,13 +21,38 @@ import { downloadImageToVault } from "../lib/portfolio/imageDownload";
 import { extractPRBodyImages, planImagePaths } from "../lib/portfolio/imageImport";
 import { patchFrontmatter, splitFrontmatter } from "../lib/vault/parser";
 import { parseStampToMs } from "../lib/vault/scan";
-import { PORTFOLIO_DIR } from "../lib/paths";
+import {
+  PORTFOLIO_DIR,
+  PORTFOLIO_DIRS,
+  PORTFOLIO_DIR_PUBLIC,
+  portfolioDirOfPath,
+} from "../lib/paths";
+import {
+  NO_COMPANY_REPOS,
+  isCompanyRepo,
+  type CompanyRepos,
+} from "../lib/companyRepos";
 
 // `_` prefix = 앱 소유 네임스페이스 — 메모장이 brain root 전체를 노트로 띄우되
 // `_`/`.` 세그먼트는 제외하므로, 포트폴리오 카드가 노트 목록에 섞이지 않는다.
+// 카드 폴더는 두 곳 — public/_portfolio(회사 저장소 카드)·personal/_portfolio(나머지). PORTFOLIO_DIR = personal(기본 자리).
+// sync 상태(.synced.md)·휴지통·수동 카드 새 폴더는 personal 쪽 하나로 둔다.
 export { PORTFOLIO_DIR };
 export const SYNCED_FILE = `${PORTFOLIO_DIR}/.synced.md`;
 export const ATTACHMENTS_DIR = `${PORTFOLIO_DIR}/_attachments`;
+
+/** 카드 폴더 `dir` 의 휴지통·첨부 폴더. */
+export const trashDirOf = (dir: string): string => `${dir}/.trash`;
+export const attachmentsDirOf = (dir: string): string => `${dir}/_attachments`;
+
+/** 새 sync 카드가 들어갈 폴더 — 회사 저장소면 public, 아니면 personal. */
+export function portfolioDirForRepo(
+  owner: string,
+  repo: string,
+  companyRepos: CompanyRepos,
+): string {
+  return isCompanyRepo(owner, repo, companyRepos) ? PORTFOLIO_DIR_PUBLIC : PORTFOLIO_DIR;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Category model — vault union
@@ -136,12 +161,24 @@ export function prSlugFromNameWithOwner(
   return prSlug(owner, repo, number);
 }
 
-export function portfolioWorkPath(slug: string): string {
-  return `${PORTFOLIO_DIR}/${slug}.md`;
+export function portfolioWorkPath(slug: string, dir: string = PORTFOLIO_DIR): string {
+  return `${dir}/${slug}.md`;
 }
 
-export function attachmentsDirFor(slug: string): string {
-  return `${ATTACHMENTS_DIR}/${slug}`;
+export function attachmentsDirFor(slug: string, dir: string = PORTFOLIO_DIR): string {
+  return `${attachmentsDirOf(dir)}/${slug}`;
+}
+
+/** slug 카드가 실제로 있는 경로 — public·personal 두 폴더를 차례로 본다. 없으면 null. */
+export async function findPortfolioWorkPath(
+  adapter: VaultAdapter,
+  slug: string,
+): Promise<string | null> {
+  for (const dir of PORTFOLIO_DIRS) {
+    const path = portfolioWorkPath(slug, dir);
+    if (await adapter.exists(path)) return path;
+  }
+  return null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -324,24 +361,27 @@ export function fileToPortfolioWork(
 
 // portfolio/categories.md 는 옛 master list 파일 — V0.7.3 부터 사용 안 함. 카드와 type
 // 다르므로 fileToPortfolioWork 가 자연 skip. 사용자가 옵시디안에서 직접 삭제 가능.
-const PORTFOLIO_SKIP = new Set<string>([
-  `${PORTFOLIO_DIR}/.synced.md`,
-]);
+const PORTFOLIO_SKIP = new Set<string>(
+  PORTFOLIO_DIRS.map((d) => `${d}/.synced.md`),
+);
 
 export const PORTFOLIO_TRASH_DIR = `${PORTFOLIO_DIR}/.trash`;
 
-// portfolio/_attachments/... 는 카드가 아니므로 scan 제외. 옛 layout 호환.
+// {portfolio}/_attachments/... 는 카드가 아니므로 scan 제외 (public·personal 둘 다). 옛 layout 호환.
 function isAttachmentPath(path: string): boolean {
-  if (path === ATTACHMENTS_DIR) return true;
-  return path.startsWith(`${ATTACHMENTS_DIR}/`);
+  return PORTFOLIO_DIRS.some((d) => {
+    const a = attachmentsDirOf(d);
+    return path === a || path.startsWith(`${a}/`);
+  });
 }
 
 // portfolio/folder/sub/card.md → "folder/sub"
 // portfolio/card.md → ""
 // portfolio 외 path → ""
 export function folderPathOfCard(filePath: string): string {
-  if (!filePath.startsWith(`${PORTFOLIO_DIR}/`)) return "";
-  const rest = filePath.slice(PORTFOLIO_DIR.length + 1);
+  const dir = portfolioDirOfPath(filePath);
+  if (!dir || filePath === dir) return "";
+  const rest = filePath.slice(dir.length + 1);
   const lastSlash = rest.lastIndexOf("/");
   if (lastSlash < 0) return "";
   return rest.slice(0, lastSlash);
@@ -362,12 +402,17 @@ export async function scanPortfolio(
   // scanAll = 서버 batch 1회(HTTP) 또는 로컬 병렬(memory adapter, 테스트).
   // before: listRecursive(1) + read(N) + readMeta(N) = 1 + 2N 왕복.
   // after:  scanAll(1) = 1 왕복.
-  const allEntries = await adapter.scanAll(PORTFOLIO_DIR);
+  // 카드 폴더가 두 곳(public·personal) — 둘 다 읽어 한 목록으로. 없는 폴더(아직 카드 0)는 건너뛴다.
+  const allEntries = (
+    await Promise.all(
+      PORTFOLIO_DIRS.map((d) => adapter.scanAll(d).catch(() => [])),
+    )
+  ).flat();
   const results: PortfolioWorkMeta[] = [];
   for (const { path, content: raw, meta } of allEntries) {
     if (!path.endsWith(".md")) continue;
     if (PORTFOLIO_SKIP.has(path)) continue;
-    if (path.startsWith(`${PORTFOLIO_TRASH_DIR}/`)) continue;
+    if (PORTFOLIO_DIRS.some((d) => path.startsWith(`${trashDirOf(d)}/`))) continue;
     if (isAttachmentPath(path)) continue;
     try {
       const work = fileToPortfolioWork(path, raw, meta.mtime);
@@ -462,9 +507,9 @@ export async function moveManualCard(
 ): Promise<string> {
   const base = fromPath.split("/").pop() ?? fromPath;
   const cleanFolder = newFolder.trim().replace(/^\/+|\/+$/g, "");
-  const newDir = cleanFolder
-    ? `${PORTFOLIO_DIR}/${cleanFolder}`
-    : PORTFOLIO_DIR;
+  // 카드가 있던 쪽(public·personal) 안에서만 옮긴다.
+  const baseDir = portfolioDirOfPath(fromPath) ?? PORTFOLIO_DIR;
+  const newDir = cleanFolder ? `${baseDir}/${cleanFolder}` : baseDir;
   const newPath = `${newDir}/${base}`;
   if (newPath === fromPath) return fromPath;
   if (await adapter.exists(newPath)) {
@@ -550,8 +595,9 @@ export async function listManualFolders(
 // 파일명 stamp prefix: `YYYY-MM-DDTHH-MM-SS-{slug}.md`.
 // attachments 짝: `{stamp}-attachments-{slug}/` (폴더, 안에 이미지).
 
+// 휴지통은 카드 폴더마다 `{dir}/.trash/` — dir = public/_portfolio 또는 personal/_portfolio.
 const TRASH_STAMP_RE =
-  /^portfolio\/\.trash\/(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-(.+)\.md$/;
+  /^((?:public|personal)\/_portfolio)\/\.trash\/(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-(.+)\.md$/;
 
 export type TrashedPortfolioWork = PortfolioWorkMeta & {
   trashPath: string; // portfolio/.trash/{stamp}-{slug}.md
@@ -563,13 +609,17 @@ export type TrashedPortfolioWork = PortfolioWorkMeta & {
 export async function listTrashedPortfolioWorks(
   adapter: VaultAdapter,
 ): Promise<TrashedPortfolioWork[]> {
-  const files = await adapter.list(PORTFOLIO_TRASH_DIR);
+  const files = (
+    await Promise.all(
+      PORTFOLIO_DIRS.map((d) => adapter.list(trashDirOf(d)).catch(() => [] as string[])),
+    )
+  ).flat();
   const results: TrashedPortfolioWork[] = [];
   for (const path of files) {
     if (!path.endsWith(".md")) continue;
     const m = path.match(TRASH_STAMP_RE);
     if (!m) continue;
-    const [, stamp, slug] = m;
+    const [, , stamp, slug] = m;
     try {
       const raw = await adapter.read(path);
       const meta = await adapter.readMeta(path);
@@ -605,8 +655,8 @@ export async function restorePortfolioWork(
 ): Promise<string> {
   const m = trashCardPath.match(TRASH_STAMP_RE);
   if (!m) throw new Error(`휴지통 경로 형식이 다름: ${trashCardPath}`);
-  const [, stamp, slug] = m;
-  const target = portfolioWorkPath(slug);
+  const [, dir, stamp, slug] = m;
+  const target = portfolioWorkPath(slug, dir); // 삭제된 쪽(public·personal) 폴더로 복원
   if (await adapter.exists(target)) {
     throw new Error(
       `같은 이름의 카드가 이미 있어요 (${slug}). 그쪽을 먼저 정리하거나 다른 이름으로 복원해주세요.`,
@@ -624,8 +674,8 @@ export async function restorePortfolioWork(
     // patch 실패 — 카드 자체는 복원됨, included 는 기존 값 유지 (다음 사용 때 수동 조정 가능)
   }
   // attachments 짝
-  const trashAttach = `${PORTFOLIO_TRASH_DIR}/${stamp}-attachments-${slug}`;
-  const targetAttach = `${ATTACHMENTS_DIR}/${slug}`;
+  const trashAttach = `${trashDirOf(dir)}/${stamp}-attachments-${slug}`;
+  const targetAttach = `${attachmentsDirOf(dir)}/${slug}`;
   try {
     if (
       (await adapter.exists(trashAttach)) &&
@@ -647,8 +697,8 @@ export async function purgePortfolioWork(
   await adapter.delete(trashCardPath);
   const m = trashCardPath.match(TRASH_STAMP_RE);
   if (!m) return;
-  const [, stamp, slug] = m;
-  const trashAttach = `${PORTFOLIO_TRASH_DIR}/${stamp}-attachments-${slug}`;
+  const [, dir, stamp, slug] = m;
+  const trashAttach = `${trashDirOf(dir)}/${stamp}-attachments-${slug}`;
   if (await adapter.exists(trashAttach)) {
     try {
       const inside = await adapter.list(trashAttach);
@@ -674,7 +724,11 @@ export async function purgePortfolioWork(
 export async function emptyPortfolioTrash(
   adapter: VaultAdapter,
 ): Promise<void> {
-  const files = await adapter.list(PORTFOLIO_TRASH_DIR);
+  const files = (
+    await Promise.all(
+      PORTFOLIO_DIRS.map((d) => adapter.list(trashDirOf(d)).catch(() => [] as string[])),
+    )
+  ).flat();
   const cards = files.filter((p) => p.endsWith(".md"));
   for (const p of cards) {
     try {
@@ -692,8 +746,8 @@ export async function readPortfolioWork(
   adapter: VaultAdapter,
   slug: string,
 ): Promise<PortfolioWork | null> {
-  const path = portfolioWorkPath(slug);
-  if (!(await adapter.exists(path))) return null;
+  const path = await findPortfolioWorkPath(adapter, slug);
+  if (!path) return null;
   const raw = await adapter.read(path);
   const meta = await adapter.readMeta(path);
   return fileToPortfolioWork(path, raw, meta.mtime);
@@ -846,6 +900,8 @@ export interface UpsertPortfolioWorkInput {
   // V0.7.x — PR body 이미지에서 자동 추출/다운로드한 스크린샷.
   // existing.screenshots 가 비었을 때만 사용 (본인 dropzone 박은 거 보존).
   importedScreenshots?: PortfolioScreenshot[];
+  // 회사 저장소 목록 — 신규 카드를 public/personal 어느 폴더에 둘지. 기존 카드는 있던 폴더 유지.
+  companyRepos?: CompanyRepos;
 }
 
 export async function upsertPortfolioWork(
@@ -855,7 +911,11 @@ export async function upsertPortfolioWork(
   const { search, detail, existing, importedScreenshots } = input;
   const [owner, repo] = search.repository.nameWithOwner.split("/");
   const slug = prSlug(owner, repo, search.number);
-  const path = portfolioWorkPath(slug);
+  const dir =
+    (existing && portfolioDirOfPath(existing.filePath)) ||
+    portfolioDirForRepo(owner, repo, input.companyRepos ?? NO_COMPANY_REPOS);
+  const path = portfolioWorkPath(slug, dir);
+  await adapter.mkdir(dir);
 
   // PR body 이미지 자동 import: existing.screenshots 가 비었을 때만 사용.
   // 본인이 옵시디안에서 박은 거 (length > 0) 는 sync 가 덮어쓰지 않음 (보존).
@@ -936,9 +996,10 @@ async function renamePortfolioCard(
   adapter: VaultAdapter,
   oldSlug: string,
   newSlug: string,
+  dir: string = PORTFOLIO_DIR,
 ): Promise<void> {
-  const oldPath = portfolioWorkPath(oldSlug);
-  const newPath = portfolioWorkPath(newSlug);
+  const oldPath = portfolioWorkPath(oldSlug, dir);
+  const newPath = portfolioWorkPath(newSlug, dir);
   // 새 path 에 이미 파일 있으면 (다른 PR 과 slug 충돌 등) 옛 카드를 .trash 로 도피.
   if (await adapter.exists(newPath)) {
     await adapter.mkdir(".trash");
@@ -951,8 +1012,8 @@ async function renamePortfolioCard(
     await adapter.rename(oldPath, newPath);
   }
   // _attachments/{oldSlug}/ → _attachments/{newSlug}/ (best effort, 없으면 skip)
-  const oldAttach = `${ATTACHMENTS_DIR}/${oldSlug}`;
-  const newAttach = `${ATTACHMENTS_DIR}/${newSlug}`;
+  const oldAttach = `${attachmentsDirOf(dir)}/${oldSlug}`;
+  const newAttach = `${attachmentsDirOf(dir)}/${newSlug}`;
   try {
     if (await adapter.exists(oldAttach)) {
       await adapter.rename(oldAttach, newAttach);
@@ -983,6 +1044,8 @@ export interface SyncPortfolioOpts {
   onProgress?: (current: number, total: number) => void;
   // 사용자 cancel.
   signal?: AbortSignal;
+  // 회사 저장소 목록(`/api/company-repos`) — 신규 카드를 public/personal 로 가른다. 미지정 = 전부 personal.
+  companyRepos?: CompanyRepos;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -1035,6 +1098,7 @@ export async function syncPortfolio(
       downloadImageToVault(adapter, relPath, url));
 
   throwIfAborted(opts.signal);
+  const companyRepos = opts.companyRepos ?? NO_COMPANY_REPOS;
   await adapter.mkdir(PORTFOLIO_DIR); // 기존 vault (V0.6) 에 portfolio/ 없는 경우 보장
   const results = await search({ since: opts.since, limit: 1000 });
   // gh search prs 의 --json state 는 GraphQL enum 으로 "OPEN"/"CLOSED"/"MERGED"
@@ -1075,7 +1139,10 @@ export async function syncPortfolio(
       if (existingShots.length === 0) {
         const images = extractPRBodyImages(detail.body);
         if (images.length > 0) {
-          const plan = planImagePaths(slug, images);
+          const imgDir =
+            (existingMeta && portfolioDirOfPath(existingMeta.filePath)) ||
+            portfolioDirForRepo(owner, repo, companyRepos);
+          const plan = planImagePaths(slug, images, imgDir);
           for (const { image, relPath } of plan) {
             try {
               const already = await adapter.exists(relPath);
@@ -1112,7 +1179,12 @@ export async function syncPortfolio(
     // 1) id 매칭 — owner/repo rename 감지. slug 다르면 옛 파일을 새 slug 로 이동.
     const idMatch = byId.get(pr.id);
     if (idMatch && idMatch.prSlug !== newSlug) {
-      await renamePortfolioCard(adapter, idMatch.prSlug, newSlug);
+      await renamePortfolioCard(
+        adapter,
+        idMatch.prSlug,
+        newSlug,
+        portfolioDirOfPath(idMatch.filePath) ?? PORTFOLIO_DIR,
+      );
     }
 
     // 2) existing fetch (rename 후 새 slug 또는 같은 slug)
@@ -1122,6 +1194,7 @@ export async function syncPortfolio(
       detail: phaseA[i].detail,
       existing,
       importedScreenshots: phaseA[i].imported,
+      companyRepos,
     });
     if (existing) preserved++;
     else added++;

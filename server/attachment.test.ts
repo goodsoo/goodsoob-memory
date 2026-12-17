@@ -74,12 +74,12 @@ describe("/api/attachment — 레이어 A: VaultCore.readBinary (traversal 가�
         "44415478016360000000020001e221bc330000000049454e44ae426082",
       "hex",
     );
-    mkdirSync(join(vaultDir, "portfolio/_attachments/foo"), { recursive: true });
-    writeFileSync(join(vaultDir, "portfolio/_attachments/foo/before-1.png"), pngBytes);
+    mkdirSync(join(vaultDir, "personal/_portfolio/_attachments/foo"), { recursive: true });
+    writeFileSync(join(vaultDir, "personal/_portfolio/_attachments/foo/before-1.png"), pngBytes);
 
-    const buf = await vault.readBinary("portfolio/_attachments/foo/before-1.png");
+    const buf = await vault.readBinary("personal/_portfolio/_attachments/foo/before-1.png");
     expect(Buffer.from(buf)).toEqual(pngBytes);
-    expect(mimeOf("portfolio/_attachments/foo/before-1.png")).toBe("image/png");
+    expect(mimeOf("personal/_portfolio/_attachments/foo/before-1.png")).toBe("image/png");
   });
 
   it("happy path: .jpg 파일 → image/jpeg MIME", async () => {

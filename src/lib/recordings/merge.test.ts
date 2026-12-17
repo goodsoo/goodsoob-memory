@@ -32,7 +32,7 @@ function entry(base: string, over: Partial<RecordingEntry> = {}): RecordingEntry
 }
 
 function memo(uid: string, over: Partial<MemoRef> = {}): MemoRef {
-  return { id: `inbox/${uid}.md`, uid, title: uid, date: null, mtime: 0, audio: [], ...over };
+  return { id: `personal/inbox/${uid}.md`, uid, title: uid, date: null, mtime: 0, audio: [], ...over };
 }
 
 describe("collectKnownBases", () => {

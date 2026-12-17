@@ -8,10 +8,11 @@
  * 순수 규칙은 src/lib/recordings/* (base 파싱·섹션 조작·상태 계산)를 그대로 쓰고,
  * 여기는 디스크 사실 수집 + 이사 순서(①~④) + 락만 담당한다.
  *
- * 디스크 레이아웃 (vault root 기준):
- *   _audio/<base>.m4a              녹음 원본 (부산물 — 지워질 수 있음)
- *   _audio/<base>.txt              교정본 (연결하면 메모 사이드카로 이사 후 삭제)
- *   _audio/.stt/<base>/            auto_stt·job 산출물 + 마커
+ * 디스크 레이아웃 (보관함 = ARCHIVE_DIR, vault rel 로는 `보관함/…` 가상 마운트 — src/lib/paths.ts):
+ *   보관함/{public|personal|미분류}/녹음/<base>.m4a   녹음 원본 (부산물 — 지워질 수 있음)
+ *   보관함/{public|personal|미분류}/녹음/<base>.txt   교정본 (연결하면 메모 사이드카로 이사 후 삭제)
+ *     (어느 scope 폴더인지 = 실제 파일이 있는 곳, 새 녹음은 녹음-meta/.scope/<base>.json 판정, 없으면 미분류)
+ *   보관함/녹음-meta/.stt/<base>/  auto_stt·job 산출물 + 마커
  *     done / moved.json / anchored.json / review.json / 화자분리.txt
  *     tr.txt (whisper 초벌) / job.json / meta.json (ffprobe 캐시) / play.m4a (비 aac 변환본)
  *     raw-promoted (옛 초벌 승격 마커 — 읽기만) / archived (옛 보관 마커 — 무시)
@@ -26,6 +27,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
   readSync,
   readdirSync,
   renameSync,
@@ -39,6 +41,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JobFile, JobKind } from "./jobRunner.ts";
 import { VaultCore, joinVaultAbs } from "./vaultCore.ts";
+import {
+  ARCHIVE_SCOPES,
+  AUDIO_DIRNAME,
+  INBOX_DIR,
+  SCOPE_DIR_REL,
+  STT_DIR_REL,
+  archiveScopeOfLabel,
+  audioDirRel,
+  audioFileRel,
+  type ArchiveScope,
+} from "../src/lib/paths.ts";
 import { coreAdapter } from "./coreAdapter.ts";
 import type { VaultAdapter } from "../src/lib/vault/adapter.ts";
 import {
@@ -67,8 +80,7 @@ import {
   sectionHash,
 } from "../src/lib/recordings/sections.ts";
 
-export const AUDIO_DIR = "_audio";
-export const STT_DIR = "_audio/.stt";
+export const STT_DIR = STT_DIR_REL;
 
 // ── 응답 타입 ────────────────────────────────────────────────────────────────
 
@@ -124,7 +136,7 @@ export interface RecordingEntry {
    * 필드 없음 = 확인 안 함.
    */
   orphan?: string | false;
-  /** 작업 파일(화자분리.txt → _audio/<base>.txt → tr.txt) 첫 발화 ≈60자 (식별용). */
+  /** 작업 파일(화자분리.txt → 녹음/<base>.txt → tr.txt) 첫 발화 ≈60자 (식별용). */
   firstLine: string | null;
 }
 
@@ -235,7 +247,8 @@ export interface RecordingsDeps {
 }
 
 export interface SpawnJobArgs {
-  vaultDir: string;
+  /** 보관함(ARCHIVE_DIR) 절대경로 — jobRunner 가 녹음·녹음-meta 를 찾는 루트. */
+  archiveDir: string;
   base: string;
   kind: JobKind;
   speakers?: number;
@@ -348,9 +361,9 @@ export function defaultProCheck(): { ok: boolean; reason?: string } {
 
 const JOB_RUNNER = fileURLToPath(new URL("./jobRunner.ts", import.meta.url));
 
-/** `bun server/jobRunner.ts <vault> <base> <kind> [speakers] [names...]` — detached + unref (서버 재시작에도 생존). */
+/** `bun server/jobRunner.ts <보관함> <base> <kind> [speakers] [names...]` — detached + unref (서버 재시작에도 생존). */
 export function defaultSpawnJob(a: SpawnJobArgs): { pid: number } {
-  const argv = [JOB_RUNNER, a.vaultDir, a.base, a.kind];
+  const argv = [JOB_RUNNER, a.archiveDir, a.base, a.kind];
   if (a.kind === "diarize") argv.push(String(a.speakers), ...(a.names ?? []));
   const fd = openSync(a.logPath, "a");
   try {
@@ -385,7 +398,7 @@ export function assertValidBase(base: string | null | undefined): string {
   }
   // 세그먼트 traversal 가드 재사용 (BASE_RE 로 이미 단일 세그먼트지만 이중 방어).
   try {
-    joinVaultAbs("/", `${AUDIO_DIR}/${base}.m4a`);
+    joinVaultAbs("/", `${AUDIO_DIRNAME}/${base}.m4a`);
   } catch (e) {
     throw new RecordingError(400, "badBase", (e as Error).message);
   }
@@ -443,9 +456,22 @@ export function createRecordings(deps: RecordingsDeps) {
   // play.m4a 변환은 base 당 1회.
   const withTranscodeLock = keyedMutex();
 
-  const abs = (rel: string) => joinVaultAbs(vault.root, rel);
-  const m4aRel = (b: string) => `${AUDIO_DIR}/${b}.m4a`;
-  const txtRel = (b: string) => `${AUDIO_DIR}/${b}.txt`;
+  const abs = (rel: string) => vault.absOf(rel);
+  /** 녹음 파일이 사는 scope 폴더 — 실제 있는 곳(m4a → txt → iCloud placeholder) → .scope 판정 → 미분류. */
+  const audioHome = (b: string): ArchiveScope => {
+    for (const sc of ARCHIVE_SCOPES) if (existsSync(abs(audioFileRel(sc, b, "m4a")))) return sc;
+    for (const sc of ARCHIVE_SCOPES) if (existsSync(abs(audioFileRel(sc, b, "txt")))) return sc;
+    for (const sc of ARCHIVE_SCOPES) if (existsSync(abs(`${audioDirRel(sc)}/.${b}.m4a.icloud`))) return sc;
+    try {
+      const label = JSON.parse(readFileSync(abs(`${SCOPE_DIR_REL}/${b}.json`), "utf8")).scope as string | undefined;
+      return archiveScopeOfLabel(label);
+    } catch {
+      return archiveScopeOfLabel(null);
+    }
+  };
+  const m4aRel = (b: string) => audioFileRel(audioHome(b), b, "m4a");
+  const txtRel = (b: string) => audioFileRel(audioHome(b), b, "txt");
+  const icloudRel = (b: string) => `${audioDirRel(audioHome(b))}/.${b}.m4a.icloud`;
   const sttRel = (b: string, f: string) => `${STT_DIR}/${b}/${f}`;
   const has = (rel: string) => existsSync(abs(rel));
 
@@ -545,7 +571,7 @@ export function createRecordings(deps: RecordingsDeps) {
 
   /**
    * brain 전체 `*.transcript.md` 에서 ` · <base>` 헤딩을 찾는다 (요청당 vault walk 1회,
-   * 여러 base 를 한 번에). `_` 폴더 포함, dot 세그먼트(.git·.trash·_audio/.stt)와 `_audio` 제외.
+   * 여러 base 를 한 번에). `_` 폴더 포함, dot 세그먼트(.git·.trash)는 제외. 보관함(녹음)은 vault 밖이라 걷지 않음.
    */
   async function findOrphans(bases: string[]): Promise<Map<string, string>> {
     const found = new Map<string, string>();
@@ -556,7 +582,7 @@ export function createRecordings(deps: RecordingsDeps) {
         if (e.name.startsWith(".")) continue;
         const child = rel === "" ? e.name : `${rel}/${e.name}`;
         if (e.isDirectory()) {
-          if (child === AUDIO_DIR || e.name === "node_modules") continue;
+          if (e.name === "node_modules") continue;
           walk(child);
         } else if (e.isFile() && e.name.endsWith(".transcript.md")) {
           sidecars.push(child);
@@ -588,18 +614,21 @@ export function createRecordings(deps: RecordingsDeps) {
   async function list(known: ReadonlySet<string> = new Set()): Promise<RecordingsListResponse> {
     const m4a = new Map<string, boolean>(); // base → dataless placeholder 여부
     const txt = new Set<string>();
-    for (const e of readdirSafe(AUDIO_DIR)) {
-      if (!e.isFile()) continue;
-      const n = e.name;
-      // 옛 iCloud placeholder `.<name>.m4a.icloud`
-      const ph = /^\.(.+)\.m4a\.icloud$/.exec(n);
-      if (ph) {
-        if (!m4a.has(ph[1])) m4a.set(ph[1], true);
-        continue;
+    // scope 3 폴더(public·personal·미분류) 의 녹음을 합친다 — 같은 base 가 둘 이상이면 앞 scope 가 이김.
+    for (const sc of ARCHIVE_SCOPES) {
+      for (const e of readdirSafe(audioDirRel(sc))) {
+        if (!e.isFile()) continue;
+        const n = e.name;
+        // 옛 iCloud placeholder `.<name>.m4a.icloud`
+        const ph = /^\.(.+)\.m4a\.icloud$/.exec(n);
+        if (ph) {
+          if (!m4a.has(ph[1])) m4a.set(ph[1], true);
+          continue;
+        }
+        if (n.startsWith(".")) continue;
+        if (n.endsWith(".m4a")) m4a.set(n.slice(0, -4), false);
+        else if (n.endsWith(".txt")) txt.add(n.slice(0, -4));
       }
-      if (n.startsWith(".")) continue;
-      if (n.endsWith(".m4a")) m4a.set(n.slice(0, -4), false);
-      else if (n.endsWith(".txt")) txt.add(n.slice(0, -4));
     }
     const bases = [...new Set([...m4a.keys(), ...txt])].filter((b) => BASE_RE.test(b));
 
@@ -680,8 +709,8 @@ export function createRecordings(deps: RecordingsDeps) {
     const base = assertValidBase(baseParam);
     const src = abs(m4aRel(base));
     if (!existsSync(src)) {
-      if (existsSync(abs(`${AUDIO_DIR}/.${base}.m4a.icloud`))) {
-        requestDownload(abs(`${AUDIO_DIR}/.${base}.m4a.icloud`));
+      if (existsSync(abs(icloudRel(base)))) {
+        requestDownload(abs(icloudRel(base)));
         throw new RecordingError(503, "syncPending", "녹음 파일이 아직 이 맥으로 동기화되지 않았습니다. 잠시 후 다시 시도하세요.");
       }
       throw new RecordingError(404, "noAudio", "녹음 파일 없음");
@@ -715,7 +744,7 @@ export function createRecordings(deps: RecordingsDeps) {
   }
 
   /**
-   * 이사할 전사본 원천 = 교정본 `_audio/<base>.txt` 만 (D-R1 — 초벌 `tr.txt` 승격 경로 없음).
+   * 이사할 전사본 원천 = 교정본 `녹음/<base>.txt` 만 (D-R1 — 초벌 `tr.txt` 승격 경로 없음).
    * 이미 다른 메모로 이사됨(moved.json, txt 없음)이면 409 — 연결 해제 먼저.
    * 파이프라인이 "교정본"이 아니면(txt 없음 · 옛 raw-promoted · 화자분리 작업 중) 409 notCorrected.
    */
@@ -779,7 +808,7 @@ export function createRecordings(deps: RecordingsDeps) {
     }
     if (!has(sttRel(base, "done"))) await vault.write(sttRel(base, "done"), "");
 
-    // ④ _audio/<base>.txt 삭제 (전사본은 한 벌)
+    // ④ 녹음/<base>.txt 삭제 (전사본은 한 벌)
     if (has(txtRel(base))) await vault.delete(txtRel(base));
 
     return { insertedSection, raw };
@@ -800,8 +829,8 @@ export function createRecordings(deps: RecordingsDeps) {
         const title = (body.newMemo.title ?? "").trim() || parseBase(base).label;
         let folder: string;
         try {
-          // createMeeting 과 같은 기본값 — 빈 폴더(root)는 inbox 로.
-          folder = normalizeFolderPath(body.newMemo.folder?.trim() ?? "") || "inbox";
+          // createMeeting 과 같은 기본값 — 빈 폴더(root)는 personal/inbox 로.
+          folder = normalizeFolderPath(body.newMemo.folder?.trim() ?? "") || INBOX_DIR;
         } catch (e) {
           throw new RecordingError(400, "badFolder", (e as Error).message);
         }
@@ -838,7 +867,7 @@ export function createRecordings(deps: RecordingsDeps) {
     });
   }
 
-  /** POST /api/recordings/:base/unlink `{memo}` — 섹션을 잘라 `_audio/<base>.txt` 로 되돌림. */
+  /** POST /api/recordings/:base/unlink `{memo}` — 섹션을 잘라 `녹음/<base>.txt` 로 되돌림. */
   async function unlink(baseParam: string, body: { memo?: string }): Promise<UnlinkResponse> {
     const base = assertValidBase(baseParam);
     const memo = assertMemoPath(body.memo);
@@ -851,7 +880,7 @@ export function createRecordings(deps: RecordingsDeps) {
         const tText = has(tRel) ? await vault.read(tRel) : "";
         const removed = removeSection(tText, base, known);
         if (removed) {
-          // 텍스트를 먼저 _audio 에 쓰고 나서 사이드카를 줄인다 (중간 실패 시 두 벌 > 0 벌).
+          // 텍스트를 먼저 녹음 폴더에 쓰고 나서 사이드카를 줄인다 (중간 실패 시 두 벌 > 0 벌).
           await vault.write(txtRel(base), removed.body + "\n");
           if (removed.text.trim() === "") await vault.delete(tRel);
           else await vault.write(tRel, removed.text);
@@ -884,12 +913,17 @@ export function createRecordings(deps: RecordingsDeps) {
     return j;
   }
 
+  function requireArchiveDir(): string {
+    if (!vault.archiveRoot) throw new RecordingError(500, "noArchive", "ARCHIVE_DIR(보관함) 이 설정되지 않아 녹음 작업을 시작할 수 없습니다.");
+    return vault.archiveRoot;
+  }
+
   /** withBase 안: spawn → job.json {running, pid, startedAt, lstart} 기록 (runner 는 이 claim 을 기다렸다 시작). */
   async function startJob(base: string, kind: JobKind, extra: Pick<JobFile, "speakers" | "names"> = {}): Promise<JobStartResponse> {
     mkdirSync(abs(`${STT_DIR}/${base}`), { recursive: true });
     let pid: number;
     try {
-      ({ pid } = spawnJob({ vaultDir: vault.root, base, kind, ...extra, logPath: abs(sttRel(base, "job.log")) }));
+      ({ pid } = spawnJob({ archiveDir: requireArchiveDir(), base, kind, ...extra, logPath: abs(sttRel(base, "job.log")) }));
     } catch (e) {
       throw new RecordingError(500, "spawnFailed", `작업을 시작하지 못했습니다. ${(e as Error).message}`);
     }
@@ -1002,7 +1036,7 @@ export function createRecordings(deps: RecordingsDeps) {
       await assertNoRunningJob(base);
       const parts: Array<[string, string]> = [
         [m4aRel(base), `${base}.m4a`],
-        [`${AUDIO_DIR}/.${base}.m4a.icloud`, `.${base}.m4a.icloud`],
+        [icloudRel(base), `.${base}.m4a.icloud`],
         [txtRel(base), `${base}.txt`],
         [`${STT_DIR}/${base}`, "stt"],
       ];
@@ -1100,7 +1134,7 @@ export function createRecordings(deps: RecordingsDeps) {
     "화자분리.txt", // 마지막 — 중간 실패 시 작업 파일이 남아 재시도 가능
   ];
 
-  /** POST /api/recordings/:base/complete — 화자분리.txt → _audio/<base>.txt, 중간물 정리. tr.json·done·meta.json 유지. */
+  /** POST /api/recordings/:base/complete — 화자분리.txt → 보관함/<scope>/녹음/<base>.txt, 중간물 정리. tr.json·done·meta.json 유지. */
   async function complete(baseParam: string): Promise<TranscriptResponse> {
     const base = assertValidBase(baseParam);
     return withBase(base, async () => {

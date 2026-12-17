@@ -80,10 +80,10 @@ included: true
 category: ui_ux
 impact_summary: "차트 가독성 2배"
 screenshots:
-  - path: portfolio/_attachments/zzompang2-goodsoob-work-42/before-1.jpg
+  - path: personal/_portfolio/_attachments/zzompang2-goodsoob-work-42/before-1.jpg
     label: before
     caption: "기존 차트"
-  - path: portfolio/_attachments/zzompang2-goodsoob-work-42/after-1.jpg
+  - path: personal/_portfolio/_attachments/zzompang2-goodsoob-work-42/after-1.jpg
     label: after
     caption: "리뉴얼 차트"
 synced_at: 2026-05-18T01:30:00Z
@@ -213,7 +213,7 @@ describe("portfolio body parsing (step 2)", () => {
 
   it("fileToPortfolioWork — 전체 카드 파싱", () => {
     const work = fileToPortfolioWork(
-      "portfolio/zzompang2-goodsoob-work-42.md",
+      "personal/_portfolio/zzompang2-goodsoob-work-42.md",
       SAMPLE_CARD,
       1700000000000,
     );
@@ -227,18 +227,18 @@ describe("portfolio body parsing (step 2)", () => {
 
   it("fileToPortfolioWork — type 불일치 → null", () => {
     const raw = `---\ntype: meeting\n---\n\n## Description (from GitHub)\nx\n`;
-    expect(fileToPortfolioWork("portfolio/x.md", raw, 0)).toBeNull();
+    expect(fileToPortfolioWork("personal/_portfolio/x.md", raw, 0)).toBeNull();
   });
 });
 
 describe("scanPortfolio (step 2)", () => {
-  it("portfolio/ 만 list, projects.md / .synced.md skip, type 불일치 skip", async () => {
+  it("personal/_portfolio/ 만 list, projects.md / .synced.md skip, type 불일치 skip", async () => {
     const adapter = createMemoryAdapter();
     adapter.setRoot("/vault");
-    await adapter.write("_portfolio/zzompang2-goodsoob-work-42.md", SAMPLE_CARD);
+    await adapter.write("personal/_portfolio/zzompang2-goodsoob-work-42.md", SAMPLE_CARD);
     // 다른 owner-repo-number, merged_at 더 옛날 → 정렬 검증
     await adapter.write(
-      "_portfolio/owner-repo-2.md",
+      "personal/_portfolio/owner-repo-2.md",
       SAMPLE_CARD.replace(
         "github_pr_number: 42",
         "github_pr_number: 2",
@@ -251,12 +251,12 @@ describe("scanPortfolio (step 2)", () => {
     );
     // projects.md 는 type 도 다름 → 명시 skip
     await adapter.write(
-      "_portfolio/projects.md",
+      "personal/_portfolio/projects.md",
       `---\nprojects:\n  - slug: a\n    name: A\n    sort: 1\n---\n`,
     );
     // 손상 카드 (type 다름)
     await adapter.write(
-      "_portfolio/random.md",
+      "personal/_portfolio/random.md",
       `---\ntype: meeting\n---\n\nblah\n`,
     );
 
@@ -269,7 +269,7 @@ describe("scanPortfolio (step 2)", () => {
     expect(results[0].frontmatter.github_pr_number).toBe(42);
   });
 
-  it("portfolio/ 폴더 없음 → 빈 배열", async () => {
+  it("personal/_portfolio/ 폴더 없음 → 빈 배열", async () => {
     const adapter = createMemoryAdapter();
     adapter.setRoot("/vault");
     const results = await scanPortfolio(adapter);
@@ -691,18 +691,18 @@ describe("syncPortfolio — 본인 수정 필드 보존 (v2.2 3A, design test #8
     await syncPortfolio(adapter, { searchFn, enrichFn, downloadFn });
 
     expect(downloaded).toEqual([
-      ["_portfolio/_attachments/owner-repo-1/before-1.png", "https://example.com/before.png"],
-      ["_portfolio/_attachments/owner-repo-1/after-1.jpg", "https://example.com/after.jpg"],
+      ["personal/_portfolio/_attachments/owner-repo-1/before-1.png", "https://example.com/before.png"],
+      ["personal/_portfolio/_attachments/owner-repo-1/after-1.jpg", "https://example.com/after.jpg"],
     ]);
     const card = await readPortfolioWork(adapter, "owner-repo-1");
     expect(card?.frontmatter.screenshots).toEqual([
       {
-        path: "_portfolio/_attachments/owner-repo-1/before-1.png",
+        path: "personal/_portfolio/_attachments/owner-repo-1/before-1.png",
         label: "before",
         caption: "",
       },
       {
-        path: "_portfolio/_attachments/owner-repo-1/after-1.jpg",
+        path: "personal/_portfolio/_attachments/owner-repo-1/after-1.jpg",
         label: "after",
         caption: "",
       },
@@ -727,7 +727,7 @@ describe("syncPortfolio — 본인 수정 필드 보존 (v2.2 3A, design test #8
           ...card!.frontmatter,
           screenshots: [
             {
-              path: "portfolio/_attachments/owner-repo-1/manual.png",
+              path: "personal/_portfolio/_attachments/owner-repo-1/manual.png",
               label: "before",
               caption: "내가 박은 것",
             },
@@ -782,7 +782,7 @@ describe("syncPortfolio — 본인 수정 필드 보존 (v2.2 3A, design test #8
     adapter.setRoot("/vault");
     // 같은 path 가 이미 vault 에 있음 (이전 sync 또는 본인이 직접 박은 binary)
     await adapter.write(
-      "_portfolio/_attachments/owner-repo-1/before-1.png",
+      "personal/_portfolio/_attachments/owner-repo-1/before-1.png",
       "stub",
     );
     const searchFn = async () => [mkSearchResult({ number: 1 })];
@@ -799,7 +799,7 @@ describe("syncPortfolio — 본인 수정 필드 보존 (v2.2 3A, design test #8
     // frontmatter 엔 path 가 박혀야 함 (이미 파일은 있으니)
     const card = await readPortfolioWork(adapter, "owner-repo-1");
     expect(card?.frontmatter.screenshots[0].path).toBe(
-      "_portfolio/_attachments/owner-repo-1/before-1.png",
+      "personal/_portfolio/_attachments/owner-repo-1/before-1.png",
     );
   });
 });

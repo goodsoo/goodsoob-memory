@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Google Keep (Takeout) → goodsoob-work vault notes/ 변환기 (일회성 유틸).
+// Google Keep (Takeout) → goodsoob-work vault personal/notes/ 변환기 (일회성 유틸).
 //
 // 사용법:
 //   node scripts/import-keep.mjs <takeout-keep-dir> <vault-root> [옵션]
 //
 //   <takeout-keep-dir>  Takeout 압축 푼 후의 Keep 폴더 (안에 *.json 들이 있음)
 //                       보통 "Takeout/Keep" 또는 "Takeout/Keep 보관" 류.
-//   <vault-root>        vault 루트 (안에 notes/ 를 만듭니다)
+//   <vault-root>        vault 루트 = brain (안에 personal/notes/ 를 만듭니다. 첨부는 보관함 — ARCHIVE_DIR)
 //
 // 옵션:
 //   --include-trashed   휴지통 메모도 포함 (기본: 제외)
@@ -14,14 +14,14 @@
 //   --dry-run           파일을 쓰지 않고 무엇이 만들어질지만 출력
 //
 // 매핑:
-//   title        → 파일명 notes/{slug}.md (충돌 시 -2, -3 …)
+//   title        → 파일명 personal/notes/{slug}.md (충돌 시 -2, -3 …)
 //   textContent  → 본문
 //   listContent  → 본문 (- [ ] / - [x] 체크리스트)
 //   labels[].name→ frontmatter tags
 //   isPinned     → frontmatter pinned: true
 //   userEdited.. → frontmatter date (YYYY-MM-DD)
 //   isArchived   → tags 에 'archived'
-//   attachments  → notes/_attachments/ 로 복사 + 본문 끝에 ![](경로) 임베드
+//   attachments  → 보관함/personal/_attachments/keep-import/ 로 복사 + 본문 끝에 ![](보관함/…) 임베드
 
 import { randomUUID } from "node:crypto";
 import {
@@ -33,6 +33,7 @@ import {
   copyFileSync,
 } from "node:fs";
 import { join, basename, dirname } from "node:path";
+import { NOTES_DIR, archiveRootOf, ARCHIVE_MOUNT } from "./_paths.mjs";
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
@@ -111,8 +112,9 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-const notesDir = join(vaultRoot, "notes");
-const attachDir = join(notesDir, "_attachments");
+const notesDir = join(vaultRoot, NOTES_DIR);
+const ATTACH_REL = "personal/_attachments/keep-import";
+const attachDir = join(archiveRootOf(vaultRoot), ATTACH_REL);
 if (!DRY_RUN) mkdirSync(notesDir, { recursive: true });
 
 const usedNames = new Set();
@@ -161,7 +163,7 @@ for (const file of files) {
           mkdirSync(dirname(dest), { recursive: true });
           copyFileSync(src, dest);
         }
-        embeds.push(`![](_attachments/${basename(fp)})`);
+        embeds.push(`![](${ARCHIVE_MOUNT}/${ATTACH_REL}/${basename(fp)})`);
       }
     }
     if (embeds.length > 0) body = `${body}\n\n${embeds.join("\n")}`.trim();

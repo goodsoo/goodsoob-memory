@@ -21,7 +21,8 @@
  */
 
 import { watch as fsWatch } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, dirname } from "node:path";
+import { ARCHIVE_MOUNT, ARCHIVE_PREFIX } from "../src/lib/paths.ts";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { VaultCore, type FileMeta } from "./vaultCore.ts";
@@ -56,12 +57,18 @@ if (!VAULT_DIR) {
   process.exit(1);
 }
 
+// ── ARCHIVE_DIR (보관함: brain 밖 첨부·녹음) ────────────────────────────────
+// vault rel 이 `보관함/…` 이면 여기 아래로 해석된다(src/lib/paths.ts). 기본 = VAULT_DIR 과 같은 부모의 `보관함`
+// (iCloud `brain` 옆 `보관함`) — 다른 곳이면 ARCHIVE_DIR 로 덮어쓴다. 없으면 fs 가 만든다(첫 첨부 저장 때).
+const ARCHIVE_DIR = Bun.env.ARCHIVE_DIR ?? join(dirname(VAULT_DIR), ARCHIVE_MOUNT);
+
 // 앱 전용 subtree 로 커밋 범위 한정(옵션). 비우면 vault 전체.
 const VAULT_SUBTREE = Bun.env.VAULT_SUBTREE ?? "";
 const DIST_DIR = Bun.env.DIST_DIR ?? join(process.cwd(), "dist");
 
 const vault = new VaultCore({
   root: VAULT_DIR,
+  archiveRoot: ARCHIVE_DIR,
   subtree: VAULT_SUBTREE,
   git: Bun.env.VAULT_GIT !== "0",
   debounceMs: Number(Bun.env.VAULT_COMMIT_DEBOUNCE_MS) || 3000,
@@ -91,17 +98,19 @@ function broadcast(ev: WatchEvent): void {
 
 // fs.watch 로 vault 변경 감지 → VaultWatchEvent 로 정규화.
 // rename 이벤트는 notify 처럼 from/to 를 못 주므로 존재 여부로 created/deleted 판정.
-if (existsSync(VAULT_DIR)) {
+// 같은 감시를 brain(VAULT_DIR, rel 그대로)과 보관함(ARCHIVE_DIR, rel 앞에 `보관함/`)에 건다.
+function watchRoot(root: string, relPrefix: string): void {
+  if (!existsSync(root)) return;
   try {
-    fsWatch(VAULT_DIR, { recursive: true }, (event, filename) => {
+    fsWatch(root, { recursive: true }, (event, filename) => {
       if (!filename) return;
-      const rel = filename.toString();
+      const rel = relPrefix + filename.toString();
       const segs = rel.split("/");
       // dot-prefix 세그먼트가 어디든 끼면 무시 — `.git/**` 내부 churn(커밋마다 폭주),
-      // `.trash/`, `.icloud` placeholder 등. atomic write tmp 도 제외.
+      // `.trash/`, `.icloud` placeholder, 보관함 `녹음-meta/.stt/**` 등. atomic write tmp 도 제외.
       if (segs.some((s) => s.startsWith("."))) return;
       if (rel.endsWith(".tmp")) return;
-      const abs = join(VAULT_DIR, rel);
+      const abs = join(root, filename.toString());
       if (event === "rename") {
         // fs.watch 의 "rename" = 생성 또는 삭제. 존재 여부로 구분.
         broadcast(
@@ -117,6 +126,8 @@ if (existsSync(VAULT_DIR)) {
     console.warn("[server] fs.watch 실패(무시):", (e as Error).message);
   }
 }
+watchRoot(VAULT_DIR, "");
+watchRoot(ARCHIVE_DIR, ARCHIVE_PREFIX);
 
 // ── HTTP 헬퍼 ────────────────────────────────────────────────────────────────
 function json(data: unknown, status = 200): Response {
@@ -467,7 +478,7 @@ function handleShellStream(req: Request): Response {
   });
 }
 
-// ── /api/attachment?path= — asset:// 대체. VAULT_DIR 밑 파일을 서빙. ──────────
+// ── /api/attachment?path= — asset:// 대체. VAULT_DIR(또는 `보관함/…` = ARCHIVE_DIR) 밑 파일을 서빙. ──────────
 // vaultCore 의 traversal 가드(joinVaultAbs)를 readBinary 가 경유하므로 재사용.
 async function handleAttachment(url: URL): Promise<Response> {
   const rel = url.searchParams.get("path");
@@ -550,5 +561,5 @@ process.on("SIGINT", () => void shutdown());
 const server = Bun.serve({ port: PORT, hostname: HOST, fetch: handle, idleTimeout: 255 } as any);
 console.log(
   `[server] goodsoob-memory listening on http://${server.hostname}:${server.port}` +
-    ` — VAULT_DIR=${VAULT_DIR}`,
+    ` — VAULT_DIR=${VAULT_DIR} ARCHIVE_DIR=${ARCHIVE_DIR}`,
 );

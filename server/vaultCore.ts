@@ -31,6 +31,7 @@ import {
 import { readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { execFile, execFileSync } from "node:child_process";
+import { ARCHIVE_PREFIX, isArchiveRel } from "../src/lib/paths.ts";
 
 // ── path 안전 ───────────────────────────────────────────────────────────────
 // adapter.ts:joinAbs 와 같은 규칙. substring `..` 이 아니라 세그먼트 단위로 차단해서
@@ -88,6 +89,8 @@ export class VaultCore {
   /** 앱 전용 커밋 subtree — git 커밋 메시지·add 범위를 이 prefix 로 한정해
    *  brain git log 오염을 줄인다. 없으면 vault 전체. */
   readonly subtree: string;
+  /** 보관함(brain 밖 첨부·녹음) 절대경로. rel 이 `보관함/` 로 시작하면 여기 아래로 해석되고 git 커밋 대상이 아니다. */
+  readonly archiveRoot: string | null;
   private gitTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingPaths = new Set<string>();
   private gitEnabled: boolean;
@@ -97,18 +100,29 @@ export class VaultCore {
   constructor(opts: {
     root: string;
     subtree?: string;
+    archiveRoot?: string;
     git?: boolean;
     debounceMs?: number;
   }) {
     if (!opts.root) throw new Error("VaultCore: root(VAULT_DIR) 필수");
     this.root = opts.root;
     this.subtree = opts.subtree ?? "";
+    this.archiveRoot = opts.archiveRoot ?? null;
     this.gitEnabled = opts.git ?? true;
     this.debounceMs = opts.debounceMs ?? 3000;
   }
 
-  private abs(rel: string): string {
+  /** vault rel → 절대경로. `보관함/…` 는 archiveRoot 아래(traversal 가드 동일). */
+  absOf(rel: string): string {
+    if (isArchiveRel(rel)) {
+      if (!this.archiveRoot) throw new Error(`보관함 경로인데 ARCHIVE_DIR 가 설정되지 않았습니다: ${rel}`);
+      return joinVaultAbs(this.archiveRoot, rel === "보관함" ? "" : rel.slice(ARCHIVE_PREFIX.length));
+    }
     return joinVaultAbs(this.root, rel);
+  }
+
+  private abs(rel: string): string {
+    return this.absOf(rel);
   }
 
   // ── 읽기 ────────────────────────────────────────────────────────────────
@@ -130,7 +144,7 @@ export class VaultCore {
     // mtime 소스 = git 커밋 시각 (lossless 모델의 "서버 수신 순서" 표시용).
     // 아직 커밋 안 된(디바운스 대기 중) 파일은 disk mtime fallback.
     let mtime = s.mtimeMs;
-    if (this.gitEnabled) {
+    if (this.gitEnabled && !isArchiveRel(rel)) {
       const t = await this.gitLastCommitTime(rel);
       if (t !== null) mtime = t;
     }
@@ -318,6 +332,7 @@ export class VaultCore {
   /** debounce squash — sync 경계(마지막 write 후 debounceMs)에서 한 번만 커밋. */
   private scheduleCommit(rel: string): void {
     if (!this.gitEnabled) return;
+    if (isArchiveRel(rel)) return; // 보관함은 brain git 밖 — 커밋·히스토리 대상 아님
     this.pendingPaths.add(rel);
     if (this.gitTimer) clearTimeout(this.gitTimer);
     this.gitTimer = setTimeout(() => {
@@ -472,6 +487,10 @@ export class VaultCore {
   // ── watch (chokidar 없이 fs.watch 대신 폴링 대안) ─────────────────────────
   // 서버(index.ts)가 fs.watch 로 이벤트를 만들어 넘기므로 여기선 rel 변환만 제공.
   relOf(abs: string): string {
+    if (this.archiveRoot) {
+      const a = this.archiveRoot.endsWith("/") ? this.archiveRoot : this.archiveRoot + "/";
+      if (abs.startsWith(a)) return ARCHIVE_PREFIX + abs.slice(a.length);
+    }
     return toRel(this.root, abs);
   }
 }

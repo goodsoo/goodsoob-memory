@@ -17,7 +17,7 @@ vi.mock("../../hooks/usePortfolio", () => ({
 vi.mock("../../lib/portfolio/screenshot", () => ({
   saveScreenshot: vi.fn(
     async ({ label }: { label: string }) => ({
-      path: `portfolio/_attachments/owner-repo-1/${label}-1.jpg`,
+      path: `personal/_portfolio/_attachments/owner-repo-1/${label}-1.jpg`,
     }),
   ),
 }));
@@ -55,7 +55,7 @@ describe("ScreenshotDropzone drop flow", () => {
     expect(mutate).toHaveBeenCalledWith({
       screenshots: [
         {
-          path: "portfolio/_attachments/owner-repo-1/before-1.jpg",
+          path: "personal/_portfolio/_attachments/owner-repo-1/before-1.jpg",
           label: "before",
           caption: "",
         },
@@ -65,7 +65,7 @@ describe("ScreenshotDropzone drop flow", () => {
 
   it("appends after the existing screenshots and uses the after label", async () => {
     const existing = [
-      { path: "portfolio/_attachments/owner-repo-1/after-1.jpg", label: "after" as const, caption: "" },
+      { path: "personal/_portfolio/_attachments/owner-repo-1/after-1.jpg", label: "after" as const, caption: "" },
     ];
     const { container } = render(
       <ScreenshotDropzone

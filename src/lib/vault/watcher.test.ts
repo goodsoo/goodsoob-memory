@@ -7,7 +7,7 @@ describe("VaultWatcher", () => {
   it("vault 의 modified 이벤트 → 영향 query key invalidate", async () => {
     const adapter = createMemoryAdapter();
     adapter.setRoot("/vault");
-    await adapter.write("notes/2026-05-16-test.md", "# 본문\n초기\n");
+    await adapter.write("personal/notes/2026-05-16-test.md", "# 본문\n초기\n");
 
     const qc = new QueryClient();
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
@@ -18,7 +18,7 @@ describe("VaultWatcher", () => {
     // 외부 변경 시뮬 (다른 source 가 modified 이벤트 발행)
     adapter.__trigger({
       type: "modified",
-      path: "notes/2026-05-16-test.md",
+      path: "personal/notes/2026-05-16-test.md",
     });
 
     // debounce 100ms 대기
@@ -69,7 +69,7 @@ describe("VaultWatcher", () => {
     await watcher.start();
 
     // 자기 write 등록 → 그 직후 modified 이벤트 발행
-    const path = "notes/2026-05-16-test.md";
+    const path = "personal/notes/2026-05-16-test.md";
     watcher.markSelfWrite(path);
     adapter.__trigger({ type: "modified", path });
 
@@ -92,7 +92,7 @@ describe("VaultWatcher", () => {
 
     // notify-rs 는 한 번의 write 에 created + modified 를 잇따라 쏠 수 있다.
     // 첫 매칭에서 self-write 표시를 지워버리면 두 번째 echo 가 invalidate 로 샌다.
-    const path = "notes/2026-05-16-test.md";
+    const path = "personal/notes/2026-05-16-test.md";
     watcher.markSelfWrite(path);
     adapter.__trigger({ type: "created", path });
     adapter.__trigger({ type: "modified", path });

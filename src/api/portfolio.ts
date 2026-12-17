@@ -21,12 +21,13 @@ import { downloadImageToVault } from "../lib/portfolio/imageDownload";
 import { extractPRBodyImages, planImagePaths } from "../lib/portfolio/imageImport";
 import { patchFrontmatter, splitFrontmatter } from "../lib/vault/parser";
 import { parseStampToMs } from "../lib/vault/scan";
+import { PORTFOLIO_DIR } from "../lib/paths";
 
 // `_` prefix = 앱 소유 네임스페이스 — 메모장이 brain root 전체를 노트로 띄우되
 // `_`/`.` 세그먼트는 제외하므로, 포트폴리오 카드가 노트 목록에 섞이지 않는다.
-export const PORTFOLIO_DIR = "_portfolio";
-export const SYNCED_FILE = "_portfolio/.synced.md";
-export const ATTACHMENTS_DIR = "_portfolio/_attachments";
+export { PORTFOLIO_DIR };
+export const SYNCED_FILE = `${PORTFOLIO_DIR}/.synced.md`;
+export const ATTACHMENTS_DIR = `${PORTFOLIO_DIR}/_attachments`;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Category model — vault union
@@ -324,14 +325,14 @@ export function fileToPortfolioWork(
 // portfolio/categories.md 는 옛 master list 파일 — V0.7.3 부터 사용 안 함. 카드와 type
 // 다르므로 fileToPortfolioWork 가 자연 skip. 사용자가 옵시디안에서 직접 삭제 가능.
 const PORTFOLIO_SKIP = new Set<string>([
-  "_portfolio/.synced.md",
+  `${PORTFOLIO_DIR}/.synced.md`,
 ]);
 
-export const PORTFOLIO_TRASH_DIR = "_portfolio/.trash";
+export const PORTFOLIO_TRASH_DIR = `${PORTFOLIO_DIR}/.trash`;
 
 // portfolio/_attachments/... 는 카드가 아니므로 scan 제외. 옛 layout 호환.
 function isAttachmentPath(path: string): boolean {
-  if (path === `${PORTFOLIO_DIR}/${ATTACHMENTS_DIR.split("/")[1]}`) return true;
+  if (path === ATTACHMENTS_DIR) return true;
   return path.startsWith(`${ATTACHMENTS_DIR}/`);
 }
 

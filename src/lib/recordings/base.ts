@@ -1,6 +1,6 @@
-// 녹음 base 이름(`_audio/<base>.m4a` 의 확장자 뺀 부분) 파싱. 순수 모듈 — 서버·클라 공용.
+// 녹음 base 이름(`녹음/<base>.m4a` 의 확장자 뺀 부분) 파싱. 순수 모듈 — 서버·클라 공용.
 //
-// 지원 패턴 (실제 ~/brain/_audio 이름 기준):
+// 지원 패턴 (실제 보관함/*/녹음 이름 기준):
 //   YYYYMMDD-HHmm / YYYYMMDD-HHmmss        메뉴바 녹음기·음성 메모 import (label = base 전체)
 //   위 + `-vm`/`-vm2` 충돌 접미사
 //   YYYYMMDD-HHmm_주제_사람                 label = `_` 뒤 전부

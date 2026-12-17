@@ -1,16 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { VaultAdapter, VaultWatchEvent } from "./adapter";
 import { isMeetingSidecar, isNonNotePath, meetingMainPath } from "./scan";
+import { PORTFOLIO_DIR } from "../paths";
 
 // vault 변경 시 어떤 query key 를 invalidate 할지 매핑.
 // hooks 의 query key 와 일치해야 함. 앱 소유 폴더는 `_` prefix (메모장 노트는
 // brain root 전체라 `_`/`.` 네임스페이스 밖의 .md 전부가 메모 대상).
 function affectedQueryKeys(path: string): unknown[][] {
   const keys: unknown[][] = [];
-  if (path.startsWith("_portfolio/")) {
+  if (path.startsWith(`${PORTFOLIO_DIR}/`)) {
     keys.push(["portfolio"]);
     keys.push(["portfolio", path]);
-    if (path === "_portfolio/categories.md") {
+    if (path === `${PORTFOLIO_DIR}/categories.md`) {
       keys.push(["portfolio-categories"]);
     }
     // 폴더 변경 (rename/create/delete) 도 사이드바 트리 새로고침 필요

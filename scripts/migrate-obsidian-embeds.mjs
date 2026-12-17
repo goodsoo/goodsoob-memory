@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 기존 Obsidian `![[이미지]]` 임베드를 우리 앱 규칙으로 통일하는 일회성 마이그레이션.
 //
-//   notes/.../{note}.md 본문의 ![[name]]  →  ![](notes/_attachments/{uid}/{N}.{ext})
-//   이미지 파일 자체도 notes/_attachments/{uid}/{N}.{ext} 로 이동.
+//   {note}.md 본문의 ![[name]]  →  ![](보관함/{scope}/_attachments/{uid}/{N}.{ext})
+//   이미지 파일 자체도 보관함(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.{ext} 로 이동.
 //
 // uid = 노트 frontmatter 의 `id`. 참조된 이미지만 건드림 (orphan = 미참조 파일은 그대로).
 // 앱은 꺼둔 상태에서 실행할 것 (watcher race 회피).
@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { execSync } from "node:child_process";
 import { join, dirname, basename, extname } from "node:path";
+import { absOfRel, attachmentDirRel } from "./_paths.mjs";
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
@@ -91,7 +92,7 @@ for (const rel of mdFiles) {
     }
     n += 1;
     const ext = extname(srcRel) || ".png";
-    const destRel = `notes/_attachments/${uid}/${n}${ext}`;
+    const destRel = `${attachmentDirRel(rel, uid)}/${n}${ext}`;
     moves.push({ from: srcRel, to: destRel });
     const altPart = (alias ?? "").trim();
     return `![${altPart}](${destRel})`;
@@ -116,7 +117,7 @@ for (const rel of mdFiles) {
     }
     // 이미지 이동
     for (const mv of moves) {
-      const destAbs = join(vaultRoot, mv.to);
+      const destAbs = absOfRel(vaultRoot, mv.to);
       mkdirSync(dirname(destAbs), { recursive: true });
       renameSync(join(vaultRoot, mv.from), destAbs);
       imagesMoved += 1;

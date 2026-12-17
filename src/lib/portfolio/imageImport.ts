@@ -16,6 +16,8 @@
 //   2. 그 외엔 가장 가까운 위 H2 헤더가 "Before" / "After" 이면 그 라벨
 //   3. 분류 불가 → label null (사용자가 옵시디안에서 채움)
 
+import { PORTFOLIO_DIR } from "../paths";
+
 export interface ExtractedPRImage {
   url: string;
   label: "before" | "after" | null;
@@ -98,7 +100,7 @@ export function inferImageExtension(url: string): string {
   return "png";
 }
 
-// `_attachments/{slug}/{label}-{n}.{ext}` 또는 `_attachments/{slug}/img-{n}.{ext}`.
+// `{PORTFOLIO_DIR}/_attachments/{slug}/{label}-{n}.{ext}` 또는 `…/img-{n}.{ext}`.
 // 같은 label 끼리 1부터 N 카운트.
 export function planImagePaths(
   slug: string,
@@ -118,6 +120,6 @@ export function planImagePaths(
       counters.other++;
       name = `img-${counters.other}.${ext}`;
     }
-    return { image: img, relPath: `_portfolio/_attachments/${slug}/${name}` };
+    return { image: img, relPath: `${PORTFOLIO_DIR}/_attachments/${slug}/${name}` };
   });
 }

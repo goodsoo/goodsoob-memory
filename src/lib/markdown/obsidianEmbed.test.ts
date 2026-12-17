@@ -9,16 +9,16 @@ import {
 describe("buildVaultImageIndex", () => {
   it("이미지만 basename(소문자) → 경로로 인덱싱, .md 등 제외", () => {
     const idx = buildVaultImageIndex([
-      "notes/글쓰기/yYpocEf8MBAS.jpeg",
-      "notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
-      "notes/글쓰기/단편 만화 분석.md",
-      "notes/_attachments/uid/1.png",
+      "personal/notes/글쓰기/yYpocEf8MBAS.jpeg",
+      "personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
+      "personal/notes/글쓰기/단편 만화 분석.md",
+      "보관함/personal/_attachments/uid/1.png",
     ]);
-    expect(idx.get("yypocef8mbas.jpeg")).toBe("notes/글쓰기/yYpocEf8MBAS.jpeg");
+    expect(idx.get("yypocef8mbas.jpeg")).toBe("personal/notes/글쓰기/yYpocEf8MBAS.jpeg");
     expect(idx.get("스크린샷 2023-05-26 오후 4.51.25.png")).toBe(
-      "notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
+      "personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
     );
-    expect(idx.get("1.png")).toBe("notes/_attachments/uid/1.png");
+    expect(idx.get("1.png")).toBe("보관함/personal/_attachments/uid/1.png");
     expect(idx.has("단편 만화 분석.md")).toBe(false);
   });
 
@@ -30,28 +30,28 @@ describe("buildVaultImageIndex", () => {
 
 describe("expandObsidianEmbeds", () => {
   const idx = buildVaultImageIndex([
-    "notes/글쓰기/yYpocEf8MBAS.jpeg",
-    "notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
+    "personal/notes/글쓰기/yYpocEf8MBAS.jpeg",
+    "personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
   ]);
   const resolve = makeEmbedResolver(idx);
 
   it("bare 파일명 임베드 → 표준 이미지 (공백·한글 경로는 <> 로 감쌈)", () => {
     expect(expandObsidianEmbeds("![[yYpocEf8MBAS.jpeg]]", resolve)).toBe(
-      "![yYpocEf8MBAS.jpeg](<notes/글쓰기/yYpocEf8MBAS.jpeg>)",
+      "![yYpocEf8MBAS.jpeg](<personal/notes/글쓰기/yYpocEf8MBAS.jpeg>)",
     );
     expect(
       expandObsidianEmbeds("![[스크린샷 2023-05-26 오후 4.51.25.png]]", resolve),
     ).toBe(
-      "![스크린샷 2023-05-26 오후 4.51.25.png](<notes/수업/스크린샷 2023-05-26 오후 4.51.25.png>)",
+      "![스크린샷 2023-05-26 오후 4.51.25.png](<personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png>)",
     );
   });
 
   it("alias 는 alt 로, 순수 크기 지정 alias 는 무시하고 파일명 alt", () => {
     expect(expandObsidianEmbeds("![[yYpocEf8MBAS.jpeg|만화 컷]]", resolve)).toBe(
-      "![만화 컷](<notes/글쓰기/yYpocEf8MBAS.jpeg>)",
+      "![만화 컷](<personal/notes/글쓰기/yYpocEf8MBAS.jpeg>)",
     );
     expect(expandObsidianEmbeds("![[yYpocEf8MBAS.jpeg|200x300]]", resolve)).toBe(
-      "![yYpocEf8MBAS.jpeg](<notes/글쓰기/yYpocEf8MBAS.jpeg>)",
+      "![yYpocEf8MBAS.jpeg](<personal/notes/글쓰기/yYpocEf8MBAS.jpeg>)",
     );
   });
 
@@ -80,7 +80,7 @@ describe("expandObsidianEmbeds", () => {
   it("본문 중간 임베드 + 주변 텍스트 보존", () => {
     const md = "분석 결과:\n\n![[yYpocEf8MBAS.jpeg]]\n\n끝.";
     expect(expandObsidianEmbeds(md, resolve)).toBe(
-      "분석 결과:\n\n![yYpocEf8MBAS.jpeg](<notes/글쓰기/yYpocEf8MBAS.jpeg>)\n\n끝.",
+      "분석 결과:\n\n![yYpocEf8MBAS.jpeg](<personal/notes/글쓰기/yYpocEf8MBAS.jpeg>)\n\n끝.",
     );
   });
 

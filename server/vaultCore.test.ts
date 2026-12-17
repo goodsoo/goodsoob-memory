@@ -194,29 +194,29 @@ describe("VaultCore git 레이어", () => {
   });
 });
 
-describe("보관함 가상 마운트 (`보관함/…` → archiveRoot, brain git 밖)", () => {
-  it("보관함 rel 은 archiveRoot 아래에 쓰이고 brain 에는 안 생기며 git 커밋에도 안 들어간다", async () => {
+describe("archive 가상 마운트 (`archive/…` → archiveRoot, brain git 밖)", () => {
+  it("archive rel 은 archiveRoot 아래에 쓰이고 brain 에는 안 생기며 git 커밋에도 안 들어간다", async () => {
     const archive = mkdtempSync(join(tmpdir(), "vaultcore-archive-"));
     try {
       const core = new VaultCore({ root: dir, archiveRoot: archive, git: true, debounceMs: 0 });
       core.ensureGit();
-      await core.writeBinary("보관함/personal/_attachments/u1/1.png", new Uint8Array([1, 2]));
+      await core.writeBinary("archive/personal/_attachments/u1/1.png", new Uint8Array([1, 2]));
       await core.write("personal/notes/a.md", "x");
       await core.flushCommit();
       expect(existsSync(join(archive, "personal/_attachments/u1/1.png"))).toBe(true);
-      expect(existsSync(join(dir, "보관함"))).toBe(false);
-      expect((await core.readBinary("보관함/personal/_attachments/u1/1.png")).length).toBe(2);
-      expect(core.listRecursive("보관함/personal/_attachments")).toEqual(["보관함/personal/_attachments/u1/1.png"]);
-      expect(core.relOf(join(archive, "미분류/녹음/x.m4a"))).toBe("보관함/미분류/녹음/x.m4a");
-      expect(execFileSync("git", ["-C", dir, "ls-files"], { encoding: "utf8" })).not.toContain("보관함");
-      await expect(core.write("보관함/../x.md", "x")).rejects.toThrow(/traversal/);
+      expect(existsSync(join(dir, "archive"))).toBe(false);
+      expect((await core.readBinary("archive/personal/_attachments/u1/1.png")).length).toBe(2);
+      expect(core.listRecursive("archive/personal/_attachments")).toEqual(["archive/personal/_attachments/u1/1.png"]);
+      expect(core.relOf(join(archive, "unsorted/recordings/x.m4a"))).toBe("archive/unsorted/recordings/x.m4a");
+      expect(execFileSync("git", ["-C", dir, "ls-files"], { encoding: "utf8" })).not.toContain("archive");
+      await expect(core.write("archive/../x.md", "x")).rejects.toThrow(/traversal/);
     } finally {
       rmSync(archive, { recursive: true, force: true });
     }
   });
 
-  it("archiveRoot 없이 보관함 경로를 쓰면 명확히 실패", async () => {
+  it("archiveRoot 없이 archive 경로를 쓰면 명확히 실패", async () => {
     const core = new VaultCore({ root: dir, git: false });
-    await expect(core.write("보관함/personal/x.md", "x")).rejects.toThrow(/ARCHIVE_DIR/);
+    await expect(core.write("archive/personal/x.md", "x")).rejects.toThrow(/ARCHIVE_DIR/);
   });
 });

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 기존 Obsidian `![[이미지]]` 임베드를 우리 앱 규칙으로 통일하는 일회성 마이그레이션.
 //
-//   {note}.md 본문의 ![[name]]  →  ![](보관함/{scope}/_attachments/{uid}/{N}.{ext})
-//   이미지 파일 자체도 보관함(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.{ext} 로 이동.
+//   {note}.md 본문의 ![[name]]  →  ![](archive/{scope}/_attachments/{uid}/{N}.{ext})
+//   이미지 파일 자체도 archive(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.{ext} 로 이동.
 //
 // uid = 노트 frontmatter 의 `id`. 참조된 이미지만 건드림 (orphan = 미참조 파일은 그대로).
 // 앱은 꺼둔 상태에서 실행할 것 (watcher race 회피).

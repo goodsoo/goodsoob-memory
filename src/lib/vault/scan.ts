@@ -79,7 +79,7 @@ export function isSyncNoiseFile(path: string): boolean {
 
 // 메모장은 vault(= brain) 폴더 **전체**를 노트로 띄운다 — 특정 `notes/` 하위가
 // 아니라 root 재귀. 단 "앱/시스템 소유" 네임스페이스는 노트가 아니다:
-//   - `_` 로 시작하는 세그먼트 = 앱 소유(`_portfolio` 등) 또는 자산(`_attachments`) / 비공개(`_sensitive` — 첨부·`_sensitive` 는 이제 brain 밖 보관함이라 사실상 brain 엔 없음).
+//   - `_` 로 시작하는 세그먼트 = 앱 소유(`_portfolio` 등) 또는 자산(`_attachments`) / 비공개(`_sensitive` — 첨부·`_sensitive` 는 이제 brain 밖 archive/ 라 사실상 brain 엔 없음).
 //   - `.` 로 시작하는 세그먼트 = dot (`.git` / `.backups` / `.trash` …).
 // 사람이 만든 brain 폴더(`development` / `me` / `work` …)는 전부 노트.
 // 경로 어느 세그먼트든 `_`/`.` 로 시작하면 노트에서 제외 (nested `foo/_attachments/...` 포함).

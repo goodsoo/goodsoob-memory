@@ -2,8 +2,8 @@
 // 본문에 박힌 base64 data-URI 이미지 (`![](data:image/png;base64,...)`) 를 파일로 빼내
 // 우리 앱 규칙으로 통일한다.
 //
-//   ![alt](data:image/png;base64,XXXX)  →  ![alt](보관함/{scope}/_attachments/{uid}/{N}.png)
-//   + 디코드한 바이트를 보관함(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.png 로 저장. scope = 노트가 public/ 이면 public, 아니면 personal.
+//   ![alt](data:image/png;base64,XXXX)  →  ![alt](archive/{scope}/_attachments/{uid}/{N}.png)
+//   + 디코드한 바이트를 archive(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.png 로 저장. scope = 노트가 public/ 이면 public, 아니면 personal.
 //
 // uid = 노트 frontmatter `id`. 기존 첨부 폴더 {uid}/ 의 마지막 번호 다음부터 이어붙임.
 // 외부 URL(http)·일반 경로 이미지는 안 건드림. 앱 꺼둔 상태에서 실행.

@@ -44,53 +44,53 @@ describe("nextAttachmentIndex", () => {
   it("returns 1 for empty / missing dir", async () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
-    expect(await nextAttachmentIndex(a, "보관함/personal/_attachments/foo")).toBe(1);
+    expect(await nextAttachmentIndex(a, "archive/personal/_attachments/foo")).toBe(1);
   });
 
   it("returns max(n)+1 from existing N.ext files", async () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
       new Uint8Array([1]),
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/2.jpg",
+      "archive/personal/_attachments/foo/2.jpg",
       new Uint8Array([2]),
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/5.gif",
+      "archive/personal/_attachments/foo/5.gif",
       new Uint8Array([3]),
     );
-    expect(await nextAttachmentIndex(a, "보관함/personal/_attachments/foo")).toBe(6);
+    expect(await nextAttachmentIndex(a, "archive/personal/_attachments/foo")).toBe(6);
   });
 
   it("ignores non-numeric prefixed names", async () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/before-1.png",
+      "archive/personal/_attachments/foo/before-1.png",
       new Uint8Array([1]),
     );
-    expect(await nextAttachmentIndex(a, "보관함/personal/_attachments/foo")).toBe(1);
+    expect(await nextAttachmentIndex(a, "archive/personal/_attachments/foo")).toBe(1);
   });
 });
 
 describe("saveAttachment — scope", () => {
   const blob = () => new Blob([new Uint8Array([1])], { type: "image/png" });
-  it("메모의 첨부는 그 메모가 속한 칸(public·personal·미분류) 보관함, pagePath 없으면 미분류", async () => {
+  it("메모의 첨부는 그 메모가 속한 칸(public·personal·unsorted) archive, pagePath 없으면 unsorted", async () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
     expect(await saveAttachment(a, { baseDir: "", pagePath: "public/angel-robotics/x.md", slug: "u1", file: blob() })).toBe(
-      "보관함/public/_attachments/u1/1.png",
+      "archive/public/_attachments/u1/1.png",
     );
     expect(await saveAttachment(a, { baseDir: "", pagePath: "personal/notes/y.md", slug: "u3", file: blob() })).toBe(
-      "보관함/personal/_attachments/u3/1.png",
+      "archive/personal/_attachments/u3/1.png",
     );
-    expect(await saveAttachment(a, { baseDir: "", pagePath: "미분류/확인필요/z.md", slug: "u4", file: blob() })).toBe(
-      "보관함/미분류/_attachments/u4/1.png",
+    expect(await saveAttachment(a, { baseDir: "", pagePath: "unsorted/확인필요/z.md", slug: "u4", file: blob() })).toBe(
+      "archive/unsorted/_attachments/u4/1.png",
     );
-    expect(await saveAttachment(a, { baseDir: "", slug: "u2", file: blob() })).toBe("보관함/미분류/_attachments/u2/1.png");
+    expect(await saveAttachment(a, { baseDir: "", slug: "u2", file: blob() })).toBe("archive/unsorted/_attachments/u2/1.png");
   });
   it("baseDir 지정(포트폴리오)은 brain 안 {baseDir}/_attachments", async () => {
     const a = createMemoryAdapter();
@@ -114,7 +114,7 @@ describe("saveAttachment", () => {
       slug: "회의록-2026-05-26",
       file: blob,
     });
-    expect(path).toBe("보관함/personal/_attachments/회의록-2026-05-26/1.jpg");
+    expect(path).toBe("archive/personal/_attachments/회의록-2026-05-26/1.jpg");
     const dump = a.__dumpBinary();
     expect(dump.has(path)).toBe(true);
     expect(dump.get(path)!.bytes.length).toBe(2);
@@ -136,8 +136,8 @@ describe("saveAttachment", () => {
       slug: "foo",
       file: blob(),
     });
-    expect(p1).toBe("보관함/personal/_attachments/foo/1.png");
-    expect(p2).toBe("보관함/personal/_attachments/foo/2.png");
+    expect(p1).toBe("archive/personal/_attachments/foo/1.png");
+    expect(p2).toBe("archive/personal/_attachments/foo/2.png");
   });
 
   it("throws on unsupported MIME", async () => {
@@ -163,32 +163,32 @@ describe("saveAttachment", () => {
       file: blob,
       mime: "image/png",
     });
-    expect(path).toBe("보관함/personal/_attachments/foo/1.png");
+    expect(path).toBe("archive/personal/_attachments/foo/1.png");
   });
 });
 
 describe("extractAttachmentRefs", () => {
   it("picks vault-relative image paths", () => {
     const body =
-      "본문\n\n![first](보관함/personal/_attachments/foo/1.png)\n\n다른\n\n![](보관함/personal/_attachments/foo/2.jpg)";
+      "본문\n\n![first](archive/personal/_attachments/foo/1.png)\n\n다른\n\n![](archive/personal/_attachments/foo/2.jpg)";
     expect(extractAttachmentRefs(body)).toEqual([
-      "보관함/personal/_attachments/foo/1.png",
-      "보관함/personal/_attachments/foo/2.jpg",
+      "archive/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/2.jpg",
     ]);
   });
 
   it("excludes external URLs and data/asset/blob", () => {
     const body =
-      "![](https://example.com/a.png)\n![](data:image/png;base64,xx)\n![](asset://x)\n![](보관함/personal/_attachments/foo/1.png)";
+      "![](https://example.com/a.png)\n![](data:image/png;base64,xx)\n![](asset://x)\n![](archive/personal/_attachments/foo/1.png)";
     expect(extractAttachmentRefs(body)).toEqual([
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
     ]);
   });
 
   it("strips markdown title (path with quoted title)", () => {
     expect(
-      extractAttachmentRefs(`![](보관함/personal/_attachments/foo/1.png "캡션")`),
-    ).toEqual(["보관함/personal/_attachments/foo/1.png"]);
+      extractAttachmentRefs(`![](archive/personal/_attachments/foo/1.png "캡션")`),
+    ).toEqual(["archive/personal/_attachments/foo/1.png"]);
   });
 });
 
@@ -198,10 +198,10 @@ describe("findOrphanAttachments", () => {
     a.setRoot("/vault");
     await a.write(
       "personal/notes/foo.md",
-      "본문\n![](보관함/personal/_attachments/foo/1.png)",
+      "본문\n![](archive/personal/_attachments/foo/1.png)",
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
       new Uint8Array([1]),
     );
     expect(await findOrphanAttachments(a, "")).toEqual([]);
@@ -212,24 +212,24 @@ describe("findOrphanAttachments", () => {
     a.setRoot("/vault");
     await a.write(
       "personal/notes/foo.md",
-      "본문\n![](보관함/personal/_attachments/foo/1.png)",
+      "본문\n![](archive/personal/_attachments/foo/1.png)",
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
       new Uint8Array([1]),
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/2.png",
+      "archive/personal/_attachments/foo/2.png",
       new Uint8Array([2]),
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/orphan/1.png",
+      "archive/personal/_attachments/orphan/1.png",
       new Uint8Array([3]),
     );
     const orphans = await findOrphanAttachments(a, "");
     expect(orphans.sort()).toEqual([
-      "보관함/personal/_attachments/foo/2.png",
-      "보관함/personal/_attachments/orphan/1.png",
+      "archive/personal/_attachments/foo/2.png",
+      "archive/personal/_attachments/orphan/1.png",
     ]);
   });
 
@@ -238,10 +238,10 @@ describe("findOrphanAttachments", () => {
     a.setRoot("/vault");
     await a.write(
       ".trash/2026-05-26T10-00-00-foo.md",
-      "본문\n![](보관함/personal/_attachments/foo/1.png)",
+      "본문\n![](archive/personal/_attachments/foo/1.png)",
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
       new Uint8Array([1]),
     );
     expect(await findOrphanAttachments(a, "")).toEqual([]);
@@ -260,19 +260,19 @@ describe("deleteAttachments", () => {
     const a = createMemoryAdapter();
     a.setRoot("/vault");
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
       new Uint8Array([1]),
     );
     await a.writeBinary(
-      "보관함/personal/_attachments/foo/2.png",
+      "archive/personal/_attachments/foo/2.png",
       new Uint8Array([2]),
     );
     const result = await deleteAttachments(a, [
-      "보관함/personal/_attachments/foo/1.png",
+      "archive/personal/_attachments/foo/1.png",
     ]);
-    expect(result.deleted).toEqual(["보관함/personal/_attachments/foo/1.png"]);
+    expect(result.deleted).toEqual(["archive/personal/_attachments/foo/1.png"]);
     expect(result.errors).toEqual([]);
-    expect(await a.exists("보관함/personal/_attachments/foo/1.png")).toBe(false);
-    expect(await a.exists("보관함/personal/_attachments/foo/2.png")).toBe(true);
+    expect(await a.exists("archive/personal/_attachments/foo/1.png")).toBe(false);
+    expect(await a.exists("archive/personal/_attachments/foo/2.png")).toBe(true);
   });
 });

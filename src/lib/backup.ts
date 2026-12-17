@@ -77,7 +77,7 @@ export async function runBackup(adapter: VaultAdapter): Promise<BackupEntry> {
     `cd ${shellQuote(root)}`,
     // .git 제외 — git 히스토리는 그 자체가 백업이라 zip 에 또 넣으면 중복(백업
     // 크기 ~절반 절감). 복구는 md 파일 내용 기준이고 히스토리는 .git 이 보관.
-    // 녹음·보관 파일은 이제 brain 밖(보관함)이라 이 zip 에 들어오지 않는다 — 예전엔 brain 안
+    // 녹음·보관 파일은 이제 brain 밖(archive)이라 이 zip 에 들어오지 않는다 — 예전엔 brain 안
     // _audio·_archive 가 백업 1개를 2GB→27GB 로 불려 디스크·iCloud 를 먹었다(2026-11-22~24). 백업은 md 용.
     `zip -rq ${shellQuote(absTmp)} . -x ${shellQuote(`${BACKUP_DIR}/*`)} -x ${shellQuote(BACKUP_DIR)} -x '.git/*' -x '.git' -x '.DS_Store' -x '**/.DS_Store'`,
   ].join(" && ");

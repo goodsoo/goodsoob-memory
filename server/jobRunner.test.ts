@@ -34,7 +34,7 @@ let tmpWav: string;
 let promptPath: string;
 let calls: string[];
 
-const stt = (f = "") => join(root, "personal/녹음-meta/.stt", BASE, f);
+const stt = (f = "") => join(root, "personal/recordings-meta/.stt", BASE, f);
 const job = (): JobFile => JSON.parse(readFileSync(stt("job.json"), "utf8"));
 function w(abs: string, content = "") {
   mkdirSync(join(abs, ".."), { recursive: true });
@@ -52,7 +52,7 @@ const TR_JSON = JSON.stringify({
 function stubExec(over: Partial<StepExecutors> = {}): StepExecutors {
   return {
     async toWav(m4a, wav) {
-      calls.push(`wav:${m4a.endsWith(`미분류/녹음/${BASE}.m4a`)}`);
+      calls.push(`wav:${m4a.endsWith(`unsorted/recordings/${BASE}.m4a`)}`);
       writeFileSync(wav, "RIFF");
     },
     async diarize(wav, n) {
@@ -99,10 +99,10 @@ beforeEach(() => {
   mkdirSync(tmpWav);
   promptPath = join(root, "corrections_prompt.md");
   w(promptPath, "<!--\nplaceholder 설명\n-->\n규칙\n\n## 참고\n{{GLOSSARY_HINTS}}\n\n## 전사본\n{{TRANSCRIPT}}\n");
-  w(join(root, "미분류", "녹음", `${BASE}.m4a`), "m4a");
+  w(join(root, "unsorted", "recordings", `${BASE}.m4a`), "m4a");
   w(stt("tr.json"), TR_JSON);
   w(stt("done"));
-  w(join(root, "personal/녹음-meta/glossary.json"), JSON.stringify({ context_hints: { 인플: "인풋" }, notes: ["지브레인 = gbrain"], aliases: {} }));
+  w(join(root, "personal/recordings-meta/glossary.json"), JSON.stringify({ context_hints: { 인플: "인풋" }, notes: ["지브레인 = gbrain"], aliases: {} }));
   calls = [];
 });
 afterEach(() => {
@@ -253,7 +253,7 @@ describe("runJob diarize (단계 1~3)", () => {
   });
 
   it("glossary.json 없으면 normalize 건너뜀 + 로그에 기록", async () => {
-    rmSync(join(root, "personal/녹음-meta/glossary.json"));
+    rmSync(join(root, "personal/recordings-meta/glossary.json"));
     await runJob(opts({ speakers: 1 }));
     expect(calls.some((c) => c.startsWith("normalize"))).toBe(false);
     expect(readFileSync(stt("normalize.log"), "utf8")).toContain("glossary.json 없음");
@@ -434,25 +434,25 @@ import { join as _join } from "node:path";
 import { test as _test, expect as _expect } from "vitest";
 _test("scopeOf: .scope 라벨을 읽고, 없거나 깨지면 null", () => {
   const v = _mkd(_join(_tmp(), "scope-"));
-  _mk(_join(v, "personal/녹음-meta", ".scope"), { recursive: true });
-  _wf(_join(v, "personal/녹음-meta", ".scope", "a.json"), JSON.stringify({ scope: "company" }));
-  _wf(_join(v, "personal/녹음-meta", ".scope", "b.json"), "{깨짐");
+  _mk(_join(v, "personal/recordings-meta", ".scope"), { recursive: true });
+  _wf(_join(v, "personal/recordings-meta", ".scope", "a.json"), JSON.stringify({ scope: "company" }));
+  _wf(_join(v, "personal/recordings-meta", ".scope", "b.json"), "{깨짐");
   _expect(_scopeOf(v, "a")).toBe("company");
   _expect(_scopeOf(v, "b")).toBeNull();
   _expect(_scopeOf(v, "c")).toBeNull();
 });
 
-// 보관함 레이아웃 — m4a 는 public·personal·미분류 녹음 폴더 중 실제 있는 곳, 없으면 .scope 판정 자리
+// archive 레이아웃 — m4a 는 public·personal·unsorted 녹음 폴더 중 실제 있는 곳, 없으면 .scope 판정 자리
 import { m4aPathOf as _m4aPathOf, sttDirOf as _sttDirOf, glossaryPathOf as _glossaryPathOf } from "./jobRunner";
-_test("m4aPathOf: 실제 있는 scope 폴더 → 없으면 판정 scope → 없으면 미분류, sttDir·glossary 는 녹음-meta", () => {
+_test("m4aPathOf: 실제 있는 scope 폴더 → 없으면 판정 scope → 없으면 unsorted, sttDir·glossary 는 recordings-meta", () => {
   const v = _mkd(_join(_tmp(), "m4a-"));
-  _mk(_join(v, "public", "녹음"), { recursive: true });
-  _wf(_join(v, "public", "녹음", "p.m4a"), "x");
-  _expect(_m4aPathOf(v, "p")).toBe(_join(v, "public", "녹음", "p.m4a"));
-  _mk(_join(v, "personal/녹음-meta", ".scope"), { recursive: true });
-  _wf(_join(v, "personal/녹음-meta", ".scope", "q.json"), JSON.stringify({ scope: "personal" }));
-  _expect(_m4aPathOf(v, "q")).toBe(_join(v, "personal", "녹음", "q.m4a"));
-  _expect(_m4aPathOf(v, "none")).toBe(_join(v, "미분류", "녹음", "none.m4a"));
-  _expect(_sttDirOf(v, "p")).toBe(_join(v, "personal/녹음-meta", ".stt", "p"));
-  _expect(_glossaryPathOf(v)).toBe(_join(v, "personal/녹음-meta", "glossary.json"));
+  _mk(_join(v, "public", "recordings"), { recursive: true });
+  _wf(_join(v, "public", "recordings", "p.m4a"), "x");
+  _expect(_m4aPathOf(v, "p")).toBe(_join(v, "public", "recordings", "p.m4a"));
+  _mk(_join(v, "personal/recordings-meta", ".scope"), { recursive: true });
+  _wf(_join(v, "personal/recordings-meta", ".scope", "q.json"), JSON.stringify({ scope: "personal" }));
+  _expect(_m4aPathOf(v, "q")).toBe(_join(v, "personal", "recordings", "q.m4a"));
+  _expect(_m4aPathOf(v, "none")).toBe(_join(v, "unsorted", "recordings", "none.m4a"));
+  _expect(_sttDirOf(v, "p")).toBe(_join(v, "personal/recordings-meta", ".stt", "p"));
+  _expect(_glossaryPathOf(v)).toBe(_join(v, "personal/recordings-meta", "glossary.json"));
 });

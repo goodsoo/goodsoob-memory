@@ -7,7 +7,7 @@ import {
   normalizeAudioList,
 } from "./base";
 
-describe("parseBase (실제 보관함 녹음 이름 패턴)", () => {
+describe("parseBase (실제 archive 녹음 이름 패턴)", () => {
   const cases: [string, { date?: string; time?: string; label: string }][] = [
     ["20261029-1042", { date: "2026-10-29", time: "10:42", label: "20261029-1042" }],
     ["20261021-132023", { date: "2026-10-21", time: "13:20", label: "20261021-132023" }],

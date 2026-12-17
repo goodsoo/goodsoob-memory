@@ -7,7 +7,7 @@ export interface JobFacts {
 
 export interface RecordingFacts {
   hasM4a: boolean;
-  hasTxt: boolean; // 녹음/<base>.txt
+  hasTxt: boolean; // recordings/<base>.txt
   stt: {
     done: boolean;
     moved: boolean; // moved.json

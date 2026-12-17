@@ -6,7 +6,7 @@
 //
 //   <takeout-keep-dir>  Takeout 압축 푼 후의 Keep 폴더 (안에 *.json 들이 있음)
 //                       보통 "Takeout/Keep" 또는 "Takeout/Keep 보관" 류.
-//   <vault-root>        vault 루트 = brain (안에 personal/notes/ 를 만듭니다. 첨부는 보관함 — ARCHIVE_DIR)
+//   <vault-root>        vault 루트 = brain (안에 personal/notes/ 를 만듭니다. 첨부는 archive — ARCHIVE_DIR)
 //
 // 옵션:
 //   --include-trashed   휴지통 메모도 포함 (기본: 제외)
@@ -21,7 +21,7 @@
 //   isPinned     → frontmatter pinned: true
 //   userEdited.. → frontmatter date (YYYY-MM-DD)
 //   isArchived   → tags 에 'archived'
-//   attachments  → 보관함/personal/_attachments/keep-import/ 로 복사 + 본문 끝에 ![](보관함/…) 임베드
+//   attachments  → archive/personal/_attachments/keep-import/ 로 복사 + 본문 끝에 ![](archive/…) 임베드
 
 import { randomUUID } from "node:crypto";
 import {

@@ -59,9 +59,9 @@ if (!VAULT_DIR) {
   process.exit(1);
 }
 
-// ── ARCHIVE_DIR (보관함: brain 밖 첨부·녹음) ────────────────────────────────
-// vault rel 이 `보관함/…` 이면 여기 아래로 해석된다(src/lib/paths.ts). 기본 = VAULT_DIR 과 같은 부모의 `보관함`
-// (iCloud `brain` 옆 `보관함`) — 다른 곳이면 ARCHIVE_DIR 로 덮어쓴다. 없으면 fs 가 만든다(첫 첨부 저장 때).
+// ── ARCHIVE_DIR (archive: brain 밖 첨부·녹음) ────────────────────────────────
+// vault rel 이 `archive/…` 이면 여기 아래로 해석된다(src/lib/paths.ts). 기본 = VAULT_DIR 과 같은 부모의 `archive`
+// (iCloud `brain` 옆 `archive`) — 다른 곳이면 ARCHIVE_DIR 로 덮어쓴다. 없으면 fs 가 만든다(첫 첨부 저장 때).
 const ARCHIVE_DIR = Bun.env.ARCHIVE_DIR ?? join(dirname(VAULT_DIR), ARCHIVE_MOUNT);
 
 // ── COMPANY_REPOS_FILE (회사 저장소 목록 — 포트폴리오 카드 분류) ─────────────────
@@ -104,7 +104,7 @@ function broadcast(ev: WatchEvent): void {
 
 // fs.watch 로 vault 변경 감지 → VaultWatchEvent 로 정규화.
 // rename 이벤트는 notify 처럼 from/to 를 못 주므로 존재 여부로 created/deleted 판정.
-// 같은 감시를 brain(VAULT_DIR, rel 그대로)과 보관함(ARCHIVE_DIR, rel 앞에 `보관함/`)에 건다.
+// 같은 감시를 brain(VAULT_DIR, rel 그대로)과 archive(ARCHIVE_DIR, rel 앞에 `archive/`)에 건다.
 function watchRoot(root: string, relPrefix: string): void {
   if (!existsSync(root)) return;
   try {
@@ -113,7 +113,7 @@ function watchRoot(root: string, relPrefix: string): void {
       const rel = relPrefix + filename.toString();
       const segs = rel.split("/");
       // dot-prefix 세그먼트가 어디든 끼면 무시 — `.git/**` 내부 churn(커밋마다 폭주),
-      // `.trash/`, `.icloud` placeholder, 보관함 `녹음-meta/.stt/**` 등. atomic write tmp 도 제외.
+      // `.trash/`, `.icloud` placeholder, archive `recordings-meta/.stt/**` 등. atomic write tmp 도 제외.
       if (segs.some((s) => s.startsWith("."))) return;
       if (rel.endsWith(".tmp")) return;
       const abs = join(root, filename.toString());
@@ -493,7 +493,7 @@ function handleShellStream(req: Request): Response {
   });
 }
 
-// ── /api/attachment?path= — asset:// 대체. VAULT_DIR(또는 `보관함/…` = ARCHIVE_DIR) 밑 파일을 서빙. ──────────
+// ── /api/attachment?path= — asset:// 대체. VAULT_DIR(또는 `archive/…` = ARCHIVE_DIR) 밑 파일을 서빙. ──────────
 // vaultCore 의 traversal 가드(joinVaultAbs)를 readBinary 가 경유하므로 재사용.
 async function handleAttachment(url: URL): Promise<Response> {
   const rel = url.searchParams.get("path");

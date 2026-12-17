@@ -89,7 +89,7 @@ export class VaultCore {
   /** 앱 전용 커밋 subtree — git 커밋 메시지·add 범위를 이 prefix 로 한정해
    *  brain git log 오염을 줄인다. 없으면 vault 전체. */
   readonly subtree: string;
-  /** 보관함(brain 밖 첨부·녹음) 절대경로. rel 이 `보관함/` 로 시작하면 여기 아래로 해석되고 git 커밋 대상이 아니다. */
+  /** archive(brain 밖 첨부·녹음) 절대경로. rel 이 `archive/` 로 시작하면 여기 아래로 해석되고 git 커밋 대상이 아니다. */
   readonly archiveRoot: string | null;
   private gitTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingPaths = new Set<string>();
@@ -112,11 +112,11 @@ export class VaultCore {
     this.debounceMs = opts.debounceMs ?? 3000;
   }
 
-  /** vault rel → 절대경로. `보관함/…` 는 archiveRoot 아래(traversal 가드 동일). */
+  /** vault rel → 절대경로. `archive/…` 는 archiveRoot 아래(traversal 가드 동일). */
   absOf(rel: string): string {
     if (isArchiveRel(rel)) {
-      if (!this.archiveRoot) throw new Error(`보관함 경로인데 ARCHIVE_DIR 가 설정되지 않았습니다: ${rel}`);
-      return joinVaultAbs(this.archiveRoot, rel === "보관함" ? "" : rel.slice(ARCHIVE_PREFIX.length));
+      if (!this.archiveRoot) throw new Error(`archive 경로인데 ARCHIVE_DIR 가 설정되지 않았습니다: ${rel}`);
+      return joinVaultAbs(this.archiveRoot, rel === "archive" ? "" : rel.slice(ARCHIVE_PREFIX.length));
     }
     return joinVaultAbs(this.root, rel);
   }
@@ -332,7 +332,7 @@ export class VaultCore {
   /** debounce squash — sync 경계(마지막 write 후 debounceMs)에서 한 번만 커밋. */
   private scheduleCommit(rel: string): void {
     if (!this.gitEnabled) return;
-    if (isArchiveRel(rel)) return; // 보관함은 brain git 밖 — 커밋·히스토리 대상 아님
+    if (isArchiveRel(rel)) return; // archive/ 는 brain git 밖 — 커밋·히스토리 대상 아님
     this.pendingPaths.add(rel);
     if (this.gitTimer) clearTimeout(this.gitTimer);
     this.gitTimer = setTimeout(() => {

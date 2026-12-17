@@ -16,14 +16,14 @@ import {
 } from "./paths";
 
 describe("paths — 새 파일 자리 상수", () => {
-  it("첨부 scope: 페이지가 속한 칸 그대로, 칸을 모르면 미분류(personal 로 넘기지 않음)", () => {
+  it("첨부 scope: 페이지가 속한 칸 그대로, 칸을 모르면 unsorted(personal 로 넘기지 않음)", () => {
     expect(attachmentScopeOfPage("public/angel-robotics/a.md")).toBe("public");
     expect(attachmentScopeOfPage("personal/notes/a.md")).toBe("personal");
-    expect(attachmentScopeOfPage("미분류/확인필요/a.md")).toBe("미분류");
-    expect(attachmentScopeOfPage("inbox/a.md")).toBe("미분류");
-    expect(attachmentScopeOfPage(undefined)).toBe("미분류");
-    expect(attachmentsRel("public")).toBe("보관함/public/_attachments");
-    expect(attachmentsRel("미분류")).toBe("보관함/미분류/_attachments");
+    expect(attachmentScopeOfPage("unsorted/확인필요/a.md")).toBe("unsorted");
+    expect(attachmentScopeOfPage("inbox/a.md")).toBe("unsorted");
+    expect(attachmentScopeOfPage(undefined)).toBe("unsorted");
+    expect(attachmentsRel("public")).toBe("archive/public/_attachments");
+    expect(attachmentsRel("unsorted")).toBe("archive/unsorted/_attachments");
   });
   it("포트폴리오 폴더는 public·personal 두 곳", () => {
     expect(PORTFOLIO_DIRS).toEqual(["public/_portfolio", "personal/_portfolio"]);
@@ -34,23 +34,23 @@ describe("paths — 새 파일 자리 상수", () => {
     expect(isPortfolioPath("public/_portfolio")).toBe(true);
     expect(isPortfolioPath("public/_portfolio2/a.md")).toBe(false);
   });
-  it("전사 판정 라벨 → 보관함 scope (company=public, unsure·없음=미분류)", () => {
+  it("전사 판정 라벨 → archive scope (company=public, unsure·없음=unsorted)", () => {
     expect(archiveScopeOfLabel("company")).toBe("public");
     expect(archiveScopeOfLabel("personal")).toBe("personal");
-    expect(archiveScopeOfLabel("unsure")).toBe("미분류");
-    expect(archiveScopeOfLabel(null)).toBe("미분류");
+    expect(archiveScopeOfLabel("unsure")).toBe("unsorted");
+    expect(archiveScopeOfLabel(null)).toBe("unsorted");
   });
   it("녹음 경로", () => {
-    expect(audioDirRel("미분류")).toBe("보관함/미분류/녹음");
-    expect(audioFileRel("public", "20261028-1300", "m4a")).toBe("보관함/public/녹음/20261028-1300.m4a");
-    expect(audioMetaRel(".scope", "x.json")).toBe("보관함/personal/녹음-meta/.scope/x.json");
-    expect(STT_DIR_REL).toBe("보관함/personal/녹음-meta/.stt");
-    expect(GLOSSARY_REL).toBe("보관함/personal/녹음-meta/glossary.json");
+    expect(audioDirRel("unsorted")).toBe("archive/unsorted/recordings");
+    expect(audioFileRel("public", "20261028-1300", "m4a")).toBe("archive/public/recordings/20261028-1300.m4a");
+    expect(audioMetaRel(".scope", "x.json")).toBe("archive/personal/recordings-meta/.scope/x.json");
+    expect(STT_DIR_REL).toBe("archive/personal/recordings-meta/.stt");
+    expect(GLOSSARY_REL).toBe("archive/personal/recordings-meta/glossary.json");
   });
   it("isArchiveRel", () => {
-    expect(isArchiveRel("보관함/personal/x")).toBe(true);
-    expect(isArchiveRel("보관함")).toBe(true);
-    expect(isArchiveRel("personal/보관함x.md")).toBe(false);
-    expect(isArchiveRel("보관함x/a")).toBe(false);
+    expect(isArchiveRel("archive/personal/x")).toBe(true);
+    expect(isArchiveRel("archive")).toBe(true);
+    expect(isArchiveRel("personal/archivex.md")).toBe(false);
+    expect(isArchiveRel("archivex/a")).toBe(false);
   });
 });

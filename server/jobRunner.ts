@@ -11,7 +11,7 @@
  * ffmpeg/python/claude 호출은 `StepExecutors` 로 주입 — 기본 구현은 server/jobExecutors.ts.
  * 테스트는 stub executor 를 넘긴다 (실제 diarize/whisper/claude 절대 실행 안 함).
  *
- * 산출물 (전부 `<보관함>/personal/녹음-meta/.stt/<base>/`):
+ * 산출물 (전부 `<archive>/personal/recordings-meta/.stt/<base>/`):
  *   diar.tsv · 화자분리.txt · normalize.log · corrections.json · corrections.partial.json ·
  *   anchored.json · job.json · job.log(stdout/stderr, 서버가 연결)
  * WAV 는 `<tmpDir>/<base>.wav` (끝나면 성공·실패 무관 삭제).
@@ -117,7 +117,7 @@ export function sttDirOf(archiveDir: string, base: string): string {
   return join(archiveDir, AUDIO_META_DIRNAME, ".stt", base);
 }
 
-/** 녹음 m4a 절대경로 — public·personal·미분류 녹음 폴더 중 실제 있는 곳(없으면 판정 scope, 그것도 없으면 미분류 자리). */
+/** 녹음 m4a 절대경로 — public·personal·unsorted 녹음 폴더 중 실제 있는 곳(없으면 판정 scope, 그것도 없으면 unsorted 자리). */
 export function m4aPathOf(archiveDir: string, base: string): string {
   for (const sc of ARCHIVE_SCOPES) {
     const f = join(archiveDir, sc, AUDIO_DIRNAME, `${base}.m4a`);
@@ -449,7 +449,7 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
     await update({ chunks: chunks.length, failedChunks: undefined, anchorMisses: undefined, error: undefined });
 
     const timeoutMs = opts.claudeTimeoutMs ?? CLAUDE_TIMEOUT_MS;
-    // 회사 판정(녹음-meta/.scope/<base>.json scope=company) 녹음은 회사 계정(~/.claude-b)으로 — 개인 토큰 절약
+    // 회사 판정(recordings-meta/.scope/<base>.json scope=company) 녹음은 회사 계정(~/.claude-b)으로 — 개인 토큰 절약
     // (캡틴 2026-12-15 "회사토큰 써도 되는 건 최대한 써야 해. 개인토큰이 더 적어"). 라벨 없음·개인·애매 = 개인 계정.
     const account = scopeOf(archiveDir, base) === "company" ? "company" : "personal";
     log(`corrections 계정: ${account}`);

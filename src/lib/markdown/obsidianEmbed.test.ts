@@ -12,13 +12,13 @@ describe("buildVaultImageIndex", () => {
       "personal/notes/글쓰기/yYpocEf8MBAS.jpeg",
       "personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
       "personal/notes/글쓰기/단편 만화 분석.md",
-      "보관함/personal/_attachments/uid/1.png",
+      "archive/personal/_attachments/uid/1.png",
     ]);
     expect(idx.get("yypocef8mbas.jpeg")).toBe("personal/notes/글쓰기/yYpocEf8MBAS.jpeg");
     expect(idx.get("스크린샷 2023-05-26 오후 4.51.25.png")).toBe(
       "personal/notes/수업/스크린샷 2023-05-26 오후 4.51.25.png",
     );
-    expect(idx.get("1.png")).toBe("보관함/personal/_attachments/uid/1.png");
+    expect(idx.get("1.png")).toBe("archive/personal/_attachments/uid/1.png");
     expect(idx.has("단편 만화 분석.md")).toBe(false);
   });
 

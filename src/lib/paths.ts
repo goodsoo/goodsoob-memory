@@ -55,7 +55,7 @@ export const ARCHIVE_SCOPES: readonly ArchiveScope[] = [ARCHIVE_PUBLIC, ARCHIVE_
 
 export const ATTACHMENTS_DIRNAME = "_attachments";
 export const AUDIO_DIRNAME = "녹음";
-/** 녹음 파이프라인 공용 상태(.scope · .stt · inbox · glossary.json) — scope 와 무관하게 한 곳. */
+/** 녹음 파이프라인 공용 상태(.scope · .stt · inbox) — scope 와 무관하게 한 곳. 회사 단어장은 AUDIO_PUBLIC_META_DIRNAME. */
 export const AUDIO_META_DIRNAME = "personal/녹음-meta"; // 전사 내용이 있어 personal/ 아래(회사 세션 안 봄, 2026-12-17)
 
 /** 전사 판정 라벨(.scope/<base>.json 의 scope) → 보관함 scope 폴더. 모르거나 unsure → 미분류. */
@@ -95,7 +95,9 @@ export function audioMetaRel(...parts: string[]): string {
 }
 export const STT_DIR_REL = audioMetaRel(".stt");
 export const SCOPE_DIR_REL = audioMetaRel(".scope");
-export const GLOSSARY_REL = audioMetaRel("glossary.json");
+/** 회사 단어장(glossary*.json) — 회사 자료라 public/ 아래(회사 세션도 읽음, 2026-12-17). */
+export const AUDIO_PUBLIC_META_DIRNAME = "public/녹음-meta";
+export const GLOSSARY_REL = [ARCHIVE_MOUNT, AUDIO_PUBLIC_META_DIRNAME, "glossary.json"].join("/");
 
 export function isArchiveRel(rel: string): boolean {
   return rel === ARCHIVE_MOUNT || rel.startsWith(ARCHIVE_PREFIX);

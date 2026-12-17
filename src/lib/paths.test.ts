@@ -45,7 +45,7 @@ describe("paths — 새 파일 자리 상수", () => {
     expect(audioFileRel("public", "20261028-1300", "m4a")).toBe("보관함/public/녹음/20261028-1300.m4a");
     expect(audioMetaRel(".scope", "x.json")).toBe("보관함/personal/녹음-meta/.scope/x.json");
     expect(STT_DIR_REL).toBe("보관함/personal/녹음-meta/.stt");
-    expect(GLOSSARY_REL).toBe("보관함/personal/녹음-meta/glossary.json");
+    expect(GLOSSARY_REL).toBe("보관함/public/녹음-meta/glossary.json");
   });
   it("isArchiveRel", () => {
     expect(isArchiveRel("보관함/personal/x")).toBe(true);

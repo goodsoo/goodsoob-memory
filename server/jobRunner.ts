@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVE_SCOPES, AUDIO_DIRNAME, AUDIO_META_DIRNAME, archiveScopeOfLabel } from "../src/lib/paths.ts";
+import { ARCHIVE_SCOPES, AUDIO_DIRNAME, AUDIO_META_DIRNAME, AUDIO_PUBLIC_META_DIRNAME, archiveScopeOfLabel } from "../src/lib/paths.ts";
 
 // ── 타입 ─────────────────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ export function m4aPathOf(archiveDir: string, base: string): string {
 }
 
 export function glossaryPathOf(archiveDir: string): string {
-  return join(archiveDir, AUDIO_META_DIRNAME, "glossary.json");
+  return join(archiveDir, AUDIO_PUBLIC_META_DIRNAME, "glossary.json");
 }
 
 // ── fs 헬퍼 ──────────────────────────────────────────────────────────────────

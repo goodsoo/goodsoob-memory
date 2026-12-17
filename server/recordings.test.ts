@@ -106,10 +106,10 @@ describe("link — 이사 ①~④", () => {
     expect(t).toContain(`## 13:00 · ${B1}\n\n교정된 전사본\n`);
     expect(audioOf(MEMO)).toEqual([B1]);
     expect(parseVaultFile(r(MEMO)).body).toBe("본문"); // 본문 보존
-    const moved = JSON.parse(r(`보관함/녹음-meta/.stt/${B1}/moved.json`));
+    const moved = JSON.parse(r(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`));
     expect(moved.raw).toBe(false);
     expect(typeof moved.hash).toBe("string");
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/done`)).toBe(true);
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/done`)).toBe(true);
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);
     expect(res.insertedSection).toBe(true);
     expect(res.meeting.id).toBe(MEMO);
@@ -124,7 +124,7 @@ describe("link — 이사 ①~④", () => {
     await rec.link(B1, { memo: MEMO });
     // link 도중 중단된 상태 재현: txt 되살아남 + moved.json 없음
     w(`보관함/미분류/녹음/${B1}.txt`, "전사본");
-    rmSync(abs(`보관함/녹음-meta/.stt/${B1}/moved.json`));
+    rmSync(abs(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`));
     const before = r("personal/work/회의.transcript.md");
 
     const res = await rec.link(B1, { memo: MEMO });
@@ -132,7 +132,7 @@ describe("link — 이사 ①~④", () => {
     expect(r("personal/work/회의.transcript.md")).toBe(before);
     expect(r("personal/work/회의.transcript.md").split(`· ${B1}`).length).toBe(2); // 헤딩 1개
     expect(audioOf(MEMO)).toEqual([B1]);
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/moved.json`)).toBe(true);
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`)).toBe(true);
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);
   });
 
@@ -165,8 +165,8 @@ describe("link — 이사 ①~④", () => {
     seedMemo();
     seedMemo("personal/work/다른.md", "id: 22222222-2222-2222-2222-222222222222\n");
     w(`보관함/미분류/녹음/${B1}.txt`, "전사본");
-    w(`보관함/녹음-meta/.stt/${B1}/done`);
-    w(`보관함/녹음-meta/.stt/${B1}/tr.txt`, "초벌");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/done`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/tr.txt`, "초벌");
     await rec.link(B1, { memo: MEMO });
     await expect(rec.link(B1, { memo: "personal/work/다른.md" })).rejects.toMatchObject({ status: 409, code: "alreadyMoved" });
   });
@@ -174,21 +174,21 @@ describe("link — 이사 ①~④", () => {
   it("D-R1 초벌만(tr.txt + done) → 409 notCorrected, 승격·마커·메모 무변경", async () => {
     seedMemo();
     w(`보관함/미분류/녹음/${B1}.m4a`, "x");
-    w(`보관함/녹음-meta/.stt/${B1}/done`);
-    w(`보관함/녹음-meta/.stt/${B1}/tr.txt`, "whisper 초벌");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/done`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/tr.txt`, "whisper 초벌");
     const before = r(MEMO);
     await expect(rec.link(B1, { memo: MEMO })).rejects.toMatchObject({ status: 409, code: "notCorrected" });
     expect(r(MEMO)).toBe(before);
     expect(ex("personal/work/회의.transcript.md")).toBe(false);
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/raw-promoted`)).toBe(false);
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/raw-promoted`)).toBe(false);
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/moved.json`)).toBe(false);
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`)).toBe(false);
   });
 
   it("D-R1 newMemo 도 초벌이면 409 — 메모를 만들지 않음", async () => {
     w(`보관함/미분류/녹음/${B1}.m4a`, "x");
-    w(`보관함/녹음-meta/.stt/${B1}/done`);
-    w(`보관함/녹음-meta/.stt/${B1}/tr.txt`, "whisper 초벌");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/done`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/tr.txt`, "whisper 초벌");
     await expect(rec.link(B1, { newMemo: { title: "새 회의", folder: "personal/work" } })).rejects.toMatchObject({
       status: 409,
       code: "notCorrected",
@@ -199,24 +199,24 @@ describe("link — 이사 ①~④", () => {
   it("D-R1 화자분리 작업 중(txt 있어도 화자분리.txt 있음) · 옛 raw-promoted txt → 409 notCorrected", async () => {
     seedMemo();
     w(`보관함/미분류/녹음/${B1}.txt`, "옛 교정본");
-    w(`보관함/녹음-meta/.stt/${B1}/화자분리.txt`, "[00:00] 화자1: 작업 중");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/화자분리.txt`, "[00:00] 화자1: 작업 중");
     await expect(rec.link(B1, { memo: MEMO })).rejects.toMatchObject({ code: "notCorrected" });
-    rmSync(abs(`보관함/녹음-meta/.stt/${B1}/화자분리.txt`));
-    w(`보관함/녹음-meta/.stt/${B1}/raw-promoted`);
+    rmSync(abs(`보관함/personal/녹음-meta/.stt/${B1}/화자분리.txt`));
+    w(`보관함/personal/녹음-meta/.stt/${B1}/raw-promoted`);
     await expect(rec.link(B1, { memo: MEMO })).rejects.toMatchObject({ code: "notCorrected" });
   });
 
   it("D-R1 교정 완료(complete) 후 연결 — 교정본이 메모로, raw=false", async () => {
     seedMemo();
     w(`보관함/미분류/녹음/${B1}.m4a`, "x");
-    w(`보관함/녹음-meta/.stt/${B1}/done`);
-    w(`보관함/녹음-meta/.stt/${B1}/tr.txt`, "초벌");
-    w(`보관함/녹음-meta/.stt/${B1}/화자분리.txt`, "[00:00] 함창수: 고친 문장\n");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/done`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/tr.txt`, "초벌");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/화자분리.txt`, "[00:00] 함창수: 고친 문장\n");
     await rec.complete(B1);
     const res = await rec.link(B1, { memo: MEMO });
     expect(res.raw).toBe(false);
     expect(r("personal/work/회의.transcript.md")).toContain("[00:00] 함창수: 고친 문장");
-    expect(JSON.parse(r(`보관함/녹음-meta/.stt/${B1}/moved.json`)).raw).toBe(false);
+    expect(JSON.parse(r(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`)).raw).toBe(false);
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);
   });
 
@@ -224,14 +224,14 @@ describe("link — 이사 ①~④", () => {
     rec = make({ pidAlive: () => true, procStart: () => "L" });
     seedMemo();
     w(`보관함/미분류/녹음/${B1}.txt`, "교정본");
-    w(`보관함/녹음-meta/.stt/${B1}/job.json`, JSON.stringify({ state: "running", pid: 5, lstart: "L" }));
+    w(`보관함/personal/녹음-meta/.stt/${B1}/job.json`, JSON.stringify({ state: "running", pid: 5, lstart: "L" }));
     await expect(rec.link(B1, { memo: MEMO })).rejects.toMatchObject({ status: 409, code: "jobRunning" });
   });
 
   it("전사본 원천 없음(done 없음) → 409 notCorrected, 메모 무변경", async () => {
     seedMemo();
     w(`보관함/미분류/녹음/${B1}.m4a`, "x");
-    w(`보관함/녹음-meta/.stt/${B1}/tr.json`, "{}"); // 실패 잔재
+    w(`보관함/personal/녹음-meta/.stt/${B1}/tr.json`, "{}"); // 실패 잔재
     const before = r(MEMO);
     await expect(rec.link(B1, { memo: MEMO })).rejects.toMatchObject({ status: 409, code: "notCorrected" });
     expect(r(MEMO)).toBe(before);
@@ -316,8 +316,8 @@ describe("unlink — 되돌리기", () => {
     expect(r(`보관함/미분류/녹음/${B1}.txt`)).toBe("전사본 원문\n둘째 줄\n");
     expect(r("personal/work/회의.transcript.md")).toBe("머리말\n");
     expect(parseVaultFile(r(MEMO)).frontmatter.audio).toBeUndefined();
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/moved.json`)).toBe(false);
-    expect(ex(`보관함/녹음-meta/.stt/${B1}/done`)).toBe(true); // done 유지 (auto_stt 재전사 방지)
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/moved.json`)).toBe(false);
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}/done`)).toBe(true); // done 유지 (auto_stt 재전사 방지)
     expect(res.meeting.audio).toEqual([]);
   });
 
@@ -366,7 +366,7 @@ describe("unlink — 되돌리기", () => {
 describe("archive 제거 (D-R3)", () => {
   it("archive·unarchive 라우트 없음 (null = 다른 핸들러로), archived 마커는 무시", async () => {
     w(`보관함/미분류/녹음/${B1}.txt`, "교정본");
-    w(`보관함/녹음-meta/.stt/${B1}/archived`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/archived`);
     for (const action of ["archive", "unarchive"]) {
       const req = new Request(`http://x/api/recordings/${B1}/${action}`, { method: "POST" });
       expect(await handleRecordingsApi(req, new URL(req.url), rec)).toBeNull();
@@ -382,14 +382,14 @@ describe("GET /api/recordings — 목록", () => {
     w(`보관함/미분류/녹음/${B1}.m4a`, "audio");
     w(`보관함/미분류/녹음/${B2}.m4a`, "audio");
     w(`보관함/미분류/녹음/20260821_미팅_정진용.txt`, "옛 전사본");
-    w(`보관함/녹음-meta/glossary.json`, "{}");
+    w(`보관함/personal/녹음-meta/glossary.json`, "{}");
     w(`보관함/미분류/녹음/.DS_Store`, "");
-    w(`보관함/녹음-meta/.stt/imported-voicememos.txt`, "x"); // 파일 — 무시
-    w(`보관함/녹음-meta/.stt/${B1}/done`);
-    w(`보관함/녹음-meta/.stt/${B1}/archived`); // 옛 마커 — 무시
-    w(`보관함/녹음-meta/.stt/${B1}/화자분리.txt`, "x");
-    w(`보관함/녹음-meta/.stt/${B1}/job.json`, JSON.stringify({ state: "running", pid: 999999, step: "diarize" }));
-    w(`보관함/녹음-meta/.stt/orphan-dir-only/done`); // .stt 디렉터리만 있는 잔재 — 목록 대상 아님
+    w(`보관함/personal/녹음-meta/.stt/imported-voicememos.txt`, "x"); // 파일 — 무시
+    w(`보관함/personal/녹음-meta/.stt/${B1}/done`);
+    w(`보관함/personal/녹음-meta/.stt/${B1}/archived`); // 옛 마커 — 무시
+    w(`보관함/personal/녹음-meta/.stt/${B1}/화자분리.txt`, "x");
+    w(`보관함/personal/녹음-meta/.stt/${B1}/job.json`, JSON.stringify({ state: "running", pid: 999999, step: "diarize" }));
+    w(`보관함/personal/녹음-meta/.stt/orphan-dir-only/done`); // .stt 디렉터리만 있는 잔재 — 목록 대상 아님
 
     const { recordings } = await rec.list();
     expect(recordings.map((e) => e.base)).toEqual([B1, B2, "20260821_미팅_정진용"]);
@@ -407,7 +407,7 @@ describe("GET /api/recordings — 목록", () => {
     expect(probeCalls).toHaveLength(2);
 
     // meta.json 캐시 — 두 번째 호출엔 ffprobe 안 부름
-    expect(JSON.parse(r(`보관함/녹음-meta/.stt/${B2}/meta.json`)).durationSec).toBe(61.5);
+    expect(JSON.parse(r(`보관함/personal/녹음-meta/.stt/${B2}/meta.json`)).durationSec).toBe(61.5);
     await rec.list();
     expect(probeCalls).toHaveLength(2);
   });
@@ -432,11 +432,11 @@ describe("GET /api/recordings — 목록", () => {
     await vault.rename("personal/work/회의.transcript.md", "personal/_archive/회의.transcript.md");
     // B2: moved.json 은 있는데 어디에도 섹션이 없음 = 전사본 없음
     w(`보관함/미분류/녹음/${B2}.m4a`, "a");
-    w(`보관함/녹음-meta/.stt/${B2}/moved.json`, JSON.stringify({ hash: "x", raw: false }));
+    w(`보관함/personal/녹음-meta/.stt/${B2}/moved.json`, JSON.stringify({ hash: "x", raw: false }));
     // B3: 연결됨 — 클라가 known 으로 넘김 → 검사 안 함
     const B3 = "20261027-1004";
     w(`보관함/미분류/녹음/${B3}.m4a`, "a");
-    w(`보관함/녹음-meta/.stt/${B3}/moved.json`, "{}");
+    w(`보관함/personal/녹음-meta/.stt/${B3}/moved.json`, "{}");
 
     const { recordings } = await rec.list(new Set([B3]));
     const by = Object.fromEntries(recordings.map((e) => [e.base, e]));
@@ -510,8 +510,8 @@ describe("GET /api/audio — 검증·코덱·dataless", () => {
     await Promise.all([call(`base=${B1}`, rr), call(`base=${B1}`, rr)]);
     await call(`base=${B1}`, rr);
     expect(transcodes).toBe(1);
-    expect(served.every((p) => p === abs(`보관함/녹음-meta/.stt/${B1}/play.m4a`))).toBe(true);
-    expect(r(`보관함/녹음-meta/.stt/${B1}/play.m4a`)).toBe("aac");
+    expect(served.every((p) => p === abs(`보관함/personal/녹음-meta/.stt/${B1}/play.m4a`))).toBe(true);
+    expect(r(`보관함/personal/녹음-meta/.stt/${B1}/play.m4a`)).toBe("aac");
   });
 
   it("dataless → brctl download 요청 + 503 syncPending", async () => {
@@ -528,7 +528,7 @@ describe("GET /api/audio — 검증·코덱·dataless", () => {
 // ── PR2: diarize / corrections job API ──────────────────────────────────────
 
 describe("POST diarize / corrections — job 시작·전제조건", () => {
-  const S = (f: string) => `보관함/녹음-meta/.stt/${B1}/${f}`;
+  const S = (f: string) => `보관함/personal/녹음-meta/.stt/${B1}/${f}`;
   let spawned: Array<Record<string, unknown>>;
   let alive: Set<number>;
   let lstarts: Map<number, string>;
@@ -703,7 +703,7 @@ describe("POST diarize / corrections — job 시작·전제조건", () => {
 });
 
 describe("job 생존 판정 (목록 조회 시)", () => {
-  const S = (f: string) => `보관함/녹음-meta/.stt/${B1}/${f}`;
+  const S = (f: string) => `보관함/personal/녹음-meta/.stt/${B1}/${f}`;
   const running = (extra: Record<string, unknown> = {}) =>
     JSON.stringify({ state: "running", kind: "diarize", step: "diarize", pid: 77, lstart: "L77", startedAt: "s", heartbeatAt: "s", ...extra });
 
@@ -754,7 +754,7 @@ describe("job 생존 판정 (목록 조회 시)", () => {
 
 // ── 개편: 삭제 · firstLine · 작업 파일 · 교정 완료 · 리뷰 ──────────────────
 
-const S1 = (f: string) => `보관함/녹음-meta/.stt/${B1}/${f}`;
+const S1 = (f: string) => `보관함/personal/녹음-meta/.stt/${B1}/${f}`;
 const STAMP = "20261102-090507";
 
 async function api(method: string, path: string, body?: unknown, rr: Recordings = rec) {
@@ -772,7 +772,7 @@ describe("POST /api/recordings/delete (D-R4)", () => {
     w(`보관함/미분류/녹음/${B1}.txt`, "교정본");
     w(S1("done"));
     w(S1("tr.txt"), "초벌");
-    w(`보관함/녹음-meta/.stt/imported-voicememos.txt`, "목록");
+    w(`보관함/personal/녹음-meta/.stt/imported-voicememos.txt`, "목록");
     w(`보관함/미분류/녹음/${B2}.m4a`, "다른 녹음");
 
     const res = await api("POST", "/api/recordings/delete", { bases: [B1] });
@@ -785,8 +785,8 @@ describe("POST /api/recordings/delete (D-R4)", () => {
     expect(readFileSync(join(dir, "stt/tr.txt"), "utf8")).toBe("초벌");
     expect(ex(`보관함/미분류/녹음/${B1}.m4a`)).toBe(false);
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);
-    expect(ex(`보관함/녹음-meta/.stt/${B1}`)).toBe(false);
-    expect(r(`보관함/녹음-meta/.stt/imported-voicememos.txt`)).toBe("목록");
+    expect(ex(`보관함/personal/녹음-meta/.stt/${B1}`)).toBe(false);
+    expect(r(`보관함/personal/녹음-meta/.stt/imported-voicememos.txt`)).toBe("목록");
     expect(ex(`보관함/미분류/녹음/${B2}.m4a`)).toBe(true);
   });
 
@@ -862,7 +862,7 @@ describe("firstLine", () => {
     w(`보관함/미분류/녹음/${B1}.txt`, "00:01 함창수\n교정본 문장\n");
     w(S1("화자분리.txt"), "[00:00] 화자1: 화자분리 문장\n");
     w(`보관함/미분류/녹음/${B2}.m4a`, "a");
-    w(`보관함/녹음-meta/.stt/${B2}/tr.txt`, "초벌만 있음");
+    w(`보관함/personal/녹음-meta/.stt/${B2}/tr.txt`, "초벌만 있음");
     w(`보관함/미분류/녹음/${B3}.m4a`, "a");
     let by = Object.fromEntries((await rec.list()).recordings.map((e) => [e.base, e.firstLine]));
     expect(by).toEqual({ [B1]: "화자분리 문장", [B2]: "초벌만 있음", [B3]: null });
@@ -1099,7 +1099,7 @@ describe("보관함 scope 폴더 (public·personal·미분류 녹음)", () => {
 
   it("파일이 없어진 녹음(link 로 txt 삭제·m4a 없음)의 scope = 녹음-meta/.scope 판정(company→public)", async () => {
     w(`보관함/미분류/녹음/${B1}.txt`, "판정 전 전사본");
-    w(`보관함/녹음-meta/.scope/${B1}.json`, JSON.stringify({ scope: "company" }));
+    w(`보관함/personal/녹음-meta/.scope/${B1}.json`, JSON.stringify({ scope: "company" }));
     seedMemo();
     await rec.link(B1, { memo: MEMO });
     expect(ex(`보관함/미분류/녹음/${B1}.txt`)).toBe(false);

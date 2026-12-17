@@ -33,7 +33,7 @@ export const ARCHIVE_SCOPES: readonly ArchiveScope[] = [ARCHIVE_PUBLIC, ARCHIVE_
 export const ATTACHMENTS_DIRNAME = "_attachments";
 export const AUDIO_DIRNAME = "녹음";
 /** 녹음 파이프라인 공용 상태(.scope · .stt · inbox · glossary.json) — scope 와 무관하게 한 곳. */
-export const AUDIO_META_DIRNAME = "녹음-meta";
+export const AUDIO_META_DIRNAME = "personal/녹음-meta"; // 전사 내용이 있어 personal/ 아래(회사 세션 안 봄, 2026-12-17)
 
 /** 전사 판정 라벨(.scope/<base>.json 의 scope) → 보관함 scope 폴더. 모르거나 unsure → 미분류. */
 export function archiveScopeOfLabel(label: string | null | undefined): ArchiveScope {

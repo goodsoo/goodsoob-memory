@@ -12,7 +12,7 @@
  *   보관함/{public|personal|미분류}/녹음/<base>.m4a   녹음 원본 (부산물 — 지워질 수 있음)
  *   보관함/{public|personal|미분류}/녹음/<base>.txt   교정본 (연결하면 메모 사이드카로 이사 후 삭제)
  *     (어느 scope 폴더인지 = 실제 파일이 있는 곳, 새 녹음은 녹음-meta/.scope/<base>.json 판정, 없으면 미분류)
- *   보관함/녹음-meta/.stt/<base>/  auto_stt·job 산출물 + 마커
+ *   보관함/personal/녹음-meta/.stt/<base>/  auto_stt·job 산출물 + 마커
  *     done / moved.json / anchored.json / review.json / 화자분리.txt
  *     tr.txt (whisper 초벌) / job.json / meta.json (ffprobe 캐시) / play.m4a (비 aac 변환본)
  *     raw-promoted (옛 초벌 승격 마커 — 읽기만) / archived (옛 보관 마커 — 무시)

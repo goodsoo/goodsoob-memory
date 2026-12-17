@@ -3,7 +3,7 @@
  *
  * 설계 = docs/designs/recording-tab.md ("job lifecycle", "Claude 교정 후보 호출").
  *
- * 실행: `bun server/jobRunner.ts <vaultDir> <base> <kind> [speakers] [name ...]`
+ * 실행: `bun server/jobRunner.ts <archiveDir> <base> <kind> [speakers] [name ...]`
  *   kind = diarize (단계 1~3) | corrections (4~5) | corrections-retry (실패 청크만 4 → 5)
  *   server/recordings.ts 가 detached + unref 로 띄운다 (서버 재시작에도 살아남음).
  *
@@ -11,7 +11,7 @@
  * ffmpeg/python/claude 호출은 `StepExecutors` 로 주입 — 기본 구현은 server/jobExecutors.ts.
  * 테스트는 stub executor 를 넘긴다 (실제 diarize/whisper/claude 절대 실행 안 함).
  *
- * 산출물 (전부 `<vault>/_audio/.stt/<base>/`):
+ * 산출물 (전부 `<보관함>/personal/녹음-meta/.stt/<base>/`):
  *   diar.tsv · 화자분리.txt · normalize.log · corrections.json · corrections.partial.json ·
  *   anchored.json · job.json · job.log(stdout/stderr, 서버가 연결)
  * WAV 는 `<tmpDir>/<base>.wav` (끝나면 성공·실패 무관 삭제).
@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ARCHIVE_SCOPES, AUDIO_DIRNAME, AUDIO_META_DIRNAME, archiveScopeOfLabel } from "../src/lib/paths.ts";
 
 // ── 타입 ─────────────────────────────────────────────────────────────────────
 
@@ -72,7 +73,7 @@ export interface StepExecutors {
 }
 
 export interface RunJobOptions {
-  vaultDir: string;
+  archiveDir: string;
   base: string;
   kind: JobKind;
   speakers?: number;
@@ -104,16 +105,29 @@ export function defaultPromptPath(): string {
 }
 
 /** 녹음 회사/개인 판정 (transcribe/scripts/classify_scope.py 가 씀). 없거나 깨지면 null. */
-export function scopeOf(vaultDir: string, base: string): string | null {
+export function scopeOf(archiveDir: string, base: string): string | null {
   try {
-    return JSON.parse(readFileSync(join(vaultDir, "_audio", ".scope", `${base}.json`), "utf8")).scope ?? null;
+    return JSON.parse(readFileSync(join(archiveDir, AUDIO_META_DIRNAME, ".scope", `${base}.json`), "utf8")).scope ?? null;
   } catch {
     return null;
   }
 }
 
-export function sttDirOf(vaultDir: string, base: string): string {
-  return join(vaultDir, "_audio", ".stt", base);
+export function sttDirOf(archiveDir: string, base: string): string {
+  return join(archiveDir, AUDIO_META_DIRNAME, ".stt", base);
+}
+
+/** 녹음 m4a 절대경로 — public·personal·미분류 녹음 폴더 중 실제 있는 곳(없으면 판정 scope, 그것도 없으면 미분류 자리). */
+export function m4aPathOf(archiveDir: string, base: string): string {
+  for (const sc of ARCHIVE_SCOPES) {
+    const f = join(archiveDir, sc, AUDIO_DIRNAME, `${base}.m4a`);
+    if (existsSync(f)) return f;
+  }
+  return join(archiveDir, archiveScopeOfLabel(scopeOf(archiveDir, base)), AUDIO_DIRNAME, `${base}.m4a`);
+}
+
+export function glossaryPathOf(archiveDir: string): string {
+  return join(archiveDir, AUDIO_META_DIRNAME, "glossary.json");
 }
 
 // ── fs 헬퍼 ──────────────────────────────────────────────────────────────────
@@ -296,10 +310,10 @@ class JobError extends Error {
 }
 
 export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
-  const { vaultDir, base, kind, exec } = opts;
+  const { archiveDir, base, kind, exec } = opts;
   const now = opts.now ?? (() => new Date());
   const log = opts.log ?? ((m: string) => console.log(`[jobRunner ${base}] ${m}`));
-  const dir = sttDirOf(vaultDir, base);
+  const dir = sttDirOf(archiveDir, base);
   const p = (f: string) => join(dir, f);
   const jobPath = p("job.json");
   mkdirSync(dir, { recursive: true });
@@ -361,7 +375,7 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
       throw new Error(`화자 수가 잘못되었습니다: ${String(speakers)}`);
     }
     const names = opts.names ?? [];
-    const m4a = join(vaultDir, "_audio", `${base}.m4a`);
+    const m4a = m4aPathOf(archiveDir, base);
     const trJson = p("tr.json");
     if (!existsSync(m4a)) throw new Error("녹음 파일(m4a)이 없습니다");
     if (!existsSync(trJson)) throw new Error("tr.json 이 없습니다 (초벌 전사 필요)");
@@ -385,7 +399,7 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
     atomicWrite(p("화자분리.txt"), merged.endsWith("\n") ? merged : merged + "\n");
 
     await step("normalize");
-    const glossary = join(vaultDir, "_audio", "glossary.json");
+    const glossary = glossaryPathOf(archiveDir);
     if (existsSync(glossary)) {
       const report = await exec.normalize(glossary, p("화자분리.txt"));
       atomicWrite(p("normalize.log"), report);
@@ -409,7 +423,7 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
 
     let glossary: unknown = {};
     try {
-      glossary = JSON.parse(readFileSync(join(vaultDir, "_audio", "glossary.json"), "utf8"));
+      glossary = JSON.parse(readFileSync(glossaryPathOf(archiveDir), "utf8"));
     } catch {
       /* 없음/깨짐 — 힌트 없이 진행 */
     }
@@ -435,9 +449,9 @@ export async function runJob(opts: RunJobOptions): Promise<RunJobResult> {
     await update({ chunks: chunks.length, failedChunks: undefined, anchorMisses: undefined, error: undefined });
 
     const timeoutMs = opts.claudeTimeoutMs ?? CLAUDE_TIMEOUT_MS;
-    // 회사 판정(_audio/.scope/<base>.json scope=company) 녹음은 회사 계정(~/.claude-b)으로 — 개인 토큰 절약
+    // 회사 판정(녹음-meta/.scope/<base>.json scope=company) 녹음은 회사 계정(~/.claude-b)으로 — 개인 토큰 절약
     // (캡틴 2026-12-15 "회사토큰 써도 되는 건 최대한 써야 해. 개인토큰이 더 적어"). 라벨 없음·개인·애매 = 개인 계정.
-    const account = scopeOf(vaultDir, base) === "company" ? "company" : "personal";
+    const account = scopeOf(archiveDir, base) === "company" ? "company" : "personal";
     log(`corrections 계정: ${account}`);
     const failed: number[] = [];
     for (const n of todo) {
@@ -508,7 +522,7 @@ export async function waitForClaim(jobPath: string, pid: number, timeoutMs = 30_
 }
 
 export interface CliArgs {
-  vaultDir: string;
+  archiveDir: string;
   base: string;
   kind: JobKind;
   speakers?: number;
@@ -516,12 +530,12 @@ export interface CliArgs {
 }
 
 export function parseCliArgs(argv: string[]): CliArgs {
-  const [vaultDir, base, kind, speakersRaw, ...names] = argv;
-  if (!vaultDir || !base || !kind) throw new Error("usage: bun server/jobRunner.ts <vaultDir> <base> <kind> [speakers] [name ...]");
+  const [archiveDir, base, kind, speakersRaw, ...names] = argv;
+  if (!archiveDir || !base || !kind) throw new Error("usage: bun server/jobRunner.ts <archiveDir> <base> <kind> [speakers] [name ...]");
   if (!(JOB_KINDS as readonly string[]).includes(kind)) throw new Error(`unknown kind: ${kind}`);
   if (/[/\\]/.test(base) || base.startsWith(".")) throw new Error(`bad base: ${base}`);
   const speakers = speakersRaw !== undefined ? Number(speakersRaw) : undefined;
-  return { vaultDir, base, kind: kind as JobKind, speakers, names };
+  return { archiveDir, base, kind: kind as JobKind, speakers, names };
 }
 
 // ── CLI entry ────────────────────────────────────────────────────────────────
@@ -529,7 +543,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
   const { defaultExecutors } = await import("./jobExecutors.ts");
-  await waitForClaim(join(sttDirOf(args.vaultDir, args.base), "job.json"), process.pid);
+  await waitForClaim(join(sttDirOf(args.archiveDir, args.base), "job.json"), process.pid);
   const r = await runJob({ ...args, exec: defaultExecutors() });
   process.exit(r.state === "done" ? 0 : 1);
 }

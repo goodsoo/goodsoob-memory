@@ -7,12 +7,14 @@ import { saveScreenshot } from "../../lib/portfolio/screenshot";
 
 type Props = {
   prSlug: string;
+  /** 카드 파일 경로 — public/personal 어느 포트폴리오 폴더에 첨부를 둘지 정한다. 없으면 personal. */
+  cardPath?: string;
   existing: PortfolioScreenshot[];
   label: ScreenshotLabel;
 };
 
 // PNG/JPG drop or click-to-select → 1600px JPEG → vault binary write → frontmatter patch.
-export function ScreenshotDropzone({ prSlug, existing, label }: Props) {
+export function ScreenshotDropzone({ prSlug, cardPath, existing, label }: Props) {
   const { adapter } = useVault();
   const updateFm = useUpdatePortfolioFrontmatter(prSlug);
   const [dragOver, setDragOver] = useState(false);
@@ -38,6 +40,7 @@ export function ScreenshotDropzone({ prSlug, existing, label }: Props) {
         const saved = await saveScreenshot({
           adapter,
           prSlug,
+          cardPath,
           file,
           label,
         });

@@ -5,12 +5,15 @@
 // (서버 위임 writeBinary — atomic tmp→rename + per-path lock 공유).
 
 import { attachmentsDirFor, type ScreenshotLabel } from "../../api/portfolio";
+import { PORTFOLIO_DIR, portfolioDirOfPath } from "../paths";
 import type { VaultAdapter } from "../vault/adapter";
 import { downscaleToJpeg } from "./image";
 
 export interface SaveScreenshotInput {
   adapter: VaultAdapter;
   prSlug: string;
+  /** 카드 파일 경로 — 카드가 있는 포트폴리오 폴더(public·personal)에 첨부를 둔다. 없으면 personal. */
+  cardPath?: string;
   file: File | Blob;
   label: ScreenshotLabel;
 }
@@ -42,7 +45,10 @@ async function nextAvailableName(
 export async function saveScreenshot(
   input: SaveScreenshotInput,
 ): Promise<SaveScreenshotResult> {
-  const relDir = attachmentsDirFor(input.prSlug);
+  const relDir = attachmentsDirFor(
+    input.prSlug,
+    (input.cardPath && portfolioDirOfPath(input.cardPath)) || PORTFOLIO_DIR,
+  );
 
   // 디렉토리 보장 (adapter 가 vault root 기준 recursive mkdir).
   await input.adapter.mkdir(relDir);

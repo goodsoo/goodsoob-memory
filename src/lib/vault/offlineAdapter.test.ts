@@ -257,7 +257,7 @@ describe("#2 persist() 거부/미지원 시 미sync 카운트", () => {
     });
 
     try {
-      await enqueueOp({ type: "mkdir", path: "notes" });
+      await enqueueOp({ type: "mkdir", path: "personal/notes" });
       const persisted = await requestPersistence();
       expect(persisted).toBe(false);
       expect(await countOps()).toBe(1);
@@ -291,9 +291,9 @@ describe("#3 오프라인 → 재연결 flush E2E", () => {
     adapter.setRoot("/vault");
 
     // 오프라인 상태에서 3개 쓰기 — 모두 낙관 resolve
-    await adapter.write("notes/1.md", "first");
-    await adapter.write("notes/2.md", "second");
-    await adapter.write("notes/3.md", "third");
+    await adapter.write("personal/notes/1.md", "first");
+    await adapter.write("personal/notes/2.md", "second");
+    await adapter.write("personal/notes/3.md", "third");
 
     expect(await countOps()).toBe(3);
 
@@ -311,7 +311,7 @@ describe("#3 오프라인 → 재연결 flush E2E", () => {
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    await adapter.write("notes/x.md", "content");
+    await adapter.write("personal/notes/x.md", "content");
     expect(await countOps()).toBe(1);
 
     // flush 성공
@@ -631,14 +631,14 @@ describe("offlineAdapter — delete/rename/mkdir 낙관 큐잉", () => {
     adapter.setRoot("/vault");
 
     await expect(
-      adapter.delete("notes/gone.md", { recursive: false }),
+      adapter.delete("personal/notes/gone.md", { recursive: false }),
     ).resolves.toBeUndefined();
 
     const ops = await listOps();
     expect(ops).toHaveLength(1);
     expect(ops[0].op).toEqual({
       type: "delete",
-      path: "notes/gone.md",
+      path: "personal/notes/gone.md",
       recursive: false,
     });
   });
@@ -662,11 +662,11 @@ describe("offlineAdapter — delete/rename/mkdir 낙관 큐잉", () => {
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    await expect(adapter.mkdir("notes/new-folder")).resolves.toBeUndefined();
+    await expect(adapter.mkdir("personal/notes/new-folder")).resolves.toBeUndefined();
 
     const ops = await listOps();
     expect(ops).toHaveLength(1);
-    expect(ops[0].op).toEqual({ type: "mkdir", path: "notes/new-folder" });
+    expect(ops[0].op).toEqual({ type: "mkdir", path: "personal/notes/new-folder" });
   });
 
   it("recursive=true delete → outbox 에 recursive=true 로 저장", async () => {
@@ -758,7 +758,7 @@ describe("#T6-1 온라인 read 성공 → 캐시 저장", () => {
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    const result = await adapter.read("notes/a.md");
+    const result = await adapter.read("personal/notes/a.md");
     expect(result).toBe("server content");
   });
 });
@@ -777,13 +777,13 @@ describe("#T6-2 오프라인 read + 캐시 HIT → 캐시 콘텐츠 반환", () 
   });
 
   it("오프라인 read 가 캐시 HIT 이면 throw 하지 않는다", async () => {
-    await cacheRead("notes/b.md", "b content", Date.now());
+    await cacheRead("personal/notes/b.md", "b content", Date.now());
 
     const inner = makeReadInner({ readResult: { throw: netErr("Failed to fetch") } });
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    await expect(adapter.read("notes/b.md")).resolves.toBe("b content");
+    await expect(adapter.read("personal/notes/b.md")).resolves.toBe("b content");
   });
 });
 
@@ -793,7 +793,7 @@ describe("#T6-3 오프라인 read + 캐시 MISS → OfflineCacheMissError", () =
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    await expect(adapter.read("notes/not-cached.md")).rejects.toBeInstanceOf(
+    await expect(adapter.read("personal/notes/not-cached.md")).rejects.toBeInstanceOf(
       OfflineCacheMissError,
     );
   });
@@ -817,7 +817,7 @@ describe("#T6-3 오프라인 read + 캐시 MISS → OfflineCacheMissError", () =
     const adapter = createOfflineAdapter({ inner, installTriggers: false });
     adapter.setRoot("/vault");
 
-    await expect(adapter.read("notes/gone.md")).rejects.toMatchObject({
+    await expect(adapter.read("personal/notes/gone.md")).rejects.toMatchObject({
       status: 404,
     });
   });
@@ -873,17 +873,17 @@ describe("#T6-5 READ_CACHE_MAX_N 초과 eviction", () => {
       // cachedAt 이 순서대로 증가하도록 각기 다른 시각 강제 — cacheRead 내부는 Date.now()
       // 이므로 실제로는 같은 ms 일 수 있다. 직접 openReadCacheDb 로 쓰는 대신
       // cacheRead 를 순차 await 해 최소 1ms 차이를 유도.
-      await cacheRead(`notes/note-${i}.md`, `content ${i}`, Date.now());
+      await cacheRead(`personal/notes/note-${i}.md`, `content ${i}`, Date.now());
       // 다음 cacheRead 가 같은 ms 에 실행되지 않도록 짧은 yield.
       await new Promise<void>((r) => setTimeout(r, 1));
     }
 
     // 첫 번째(가장 오래된) 항목은 evict
-    const oldest = await getCachedRead("notes/note-0.md");
+    const oldest = await getCachedRead("personal/notes/note-0.md");
     expect(oldest).toBeNull();
 
     // 마지막 항목은 존재
-    const newest = await getCachedRead(`notes/note-${N}.md`);
+    const newest = await getCachedRead(`personal/notes/note-${N}.md`);
     expect(newest).not.toBeNull();
     expect(newest!.content).toBe(`content ${N}`);
   });

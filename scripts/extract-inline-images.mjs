@@ -2,15 +2,15 @@
 // 본문에 박힌 base64 data-URI 이미지 (`![](data:image/png;base64,...)`) 를 파일로 빼내
 // 우리 앱 규칙으로 통일한다.
 //
-//   ![alt](data:image/png;base64,XXXX)  →  ![alt](notes/_attachments/{uid}/{N}.png)
-//   + 디코드한 바이트를 notes/_attachments/{uid}/{N}.png 로 저장.
+//   ![alt](data:image/png;base64,XXXX)  →  ![alt](보관함/{scope}/_attachments/{uid}/{N}.png)
+//   + 디코드한 바이트를 보관함(ARCHIVE_DIR)/{scope}/_attachments/{uid}/{N}.png 로 저장. scope = 노트가 public/ 이면 public, 아니면 personal.
 //
-// uid = 노트 frontmatter `id`. 기존 _attachments/{uid}/ 의 마지막 번호 다음부터 이어붙임.
+// uid = 노트 frontmatter `id`. 기존 첨부 폴더 {uid}/ 의 마지막 번호 다음부터 이어붙임.
 // 외부 URL(http)·일반 경로 이미지는 안 건드림. 앱 꺼둔 상태에서 실행.
 //
 // 사용법:
 //   node scripts/extract-inline-images.mjs <vault-root> [note-rel-path] [--dry-run] [--backup <dir>]
-//     note-rel-path 생략 시 notes/ 전체 스캔.
+//     note-rel-path 생략 시 brain(vault) 전체 노트 스캔 (`_`·`.` 폴더 제외).
 
 import {
   readFileSync,
@@ -22,6 +22,7 @@ import {
 } from "node:fs";
 import { execSync } from "node:child_process";
 import { join, dirname } from "node:path";
+import { absOfRel, attachmentDirRel } from "./_paths.mjs";
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
@@ -62,7 +63,7 @@ let mdFiles;
 if (onlyNote) {
   mdFiles = [onlyNote];
 } else {
-  mdFiles = execSync(`find "${vaultRoot}/notes" -name "*.md" ! -path "*/.*"`, {
+  mdFiles = execSync(`find "${vaultRoot}" -name "*.md" ! -path "*/.*" ! -path "*/_*"`, {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
   })
@@ -86,7 +87,8 @@ for (const rel of mdFiles) {
     continue;
   }
 
-  const dir = join(vaultRoot, "notes", "_attachments", uid);
+  const dirRel = attachmentDirRel(rel, uid);
+  const dir = absOfRel(vaultRoot, dirRel);
   let n = nextIndex(dir);
   const writes = []; // { path, bytes }
 
@@ -94,9 +96,9 @@ for (const rel of mdFiles) {
     const ext = MIME_EXT[mime];
     if (!ext) return full; // 미지원 mime — 그대로
     const idx = n++;
-    const destRel = `notes/_attachments/${uid}/${idx}.${ext}`;
+    const destRel = `${dirRel}/${idx}.${ext}`;
     const bytes = Buffer.from(b64.replace(/\s/g, ""), "base64");
-    writes.push({ path: join(vaultRoot, destRel), bytes });
+    writes.push({ path: absOfRel(vaultRoot, destRel), bytes, rel: destRel });
     return `![${alt}](${destRel})`;
   });
 
@@ -109,7 +111,7 @@ for (const rel of mdFiles) {
       `${(before / 1048576).toFixed(1)}MB → ${(after / 1024).toFixed(1)}KB`,
   );
   for (const w of writes) {
-    report.push(`     → ${w.path.slice(vaultRoot.length + 1)} (${(w.bytes.length / 1024).toFixed(0)}KB)`);
+    report.push(`     → ${w.rel} (${(w.bytes.length / 1024).toFixed(0)}KB)`);
   }
 
   if (!DRY) {

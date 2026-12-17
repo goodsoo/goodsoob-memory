@@ -21,8 +21,11 @@
  */
 
 import { watch as fsWatch } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, dirname } from "node:path";
+import { ARCHIVE_MOUNT, ARCHIVE_PREFIX } from "../src/lib/paths.ts";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { parseCompanyRepos } from "../src/lib/companyRepos.ts";
 import { readFile } from "node:fs/promises";
 import { VaultCore, type FileMeta } from "./vaultCore.ts";
 import {
@@ -56,12 +59,22 @@ if (!VAULT_DIR) {
   process.exit(1);
 }
 
+// ── ARCHIVE_DIR (보관함: brain 밖 첨부·녹음) ────────────────────────────────
+// vault rel 이 `보관함/…` 이면 여기 아래로 해석된다(src/lib/paths.ts). 기본 = VAULT_DIR 과 같은 부모의 `보관함`
+// (iCloud `brain` 옆 `보관함`) — 다른 곳이면 ARCHIVE_DIR 로 덮어쓴다. 없으면 fs 가 만든다(첫 첨부 저장 때).
+const ARCHIVE_DIR = Bun.env.ARCHIVE_DIR ?? join(dirname(VAULT_DIR), ARCHIVE_MOUNT);
+
+// ── COMPANY_REPOS_FILE (회사 저장소 목록 — 포트폴리오 카드 분류) ─────────────────
+// 단일 기준 = dotfiles `claude/company-repos.txt`(= ~/.claude/company-repos.txt). 다른 곳이면 COMPANY_REPOS_FILE 로 덮어쓴다.
+const COMPANY_REPOS_FILE = Bun.env.COMPANY_REPOS_FILE ?? join(homedir(), ".claude", "company-repos.txt");
+
 // 앱 전용 subtree 로 커밋 범위 한정(옵션). 비우면 vault 전체.
 const VAULT_SUBTREE = Bun.env.VAULT_SUBTREE ?? "";
 const DIST_DIR = Bun.env.DIST_DIR ?? join(process.cwd(), "dist");
 
 const vault = new VaultCore({
   root: VAULT_DIR,
+  archiveRoot: ARCHIVE_DIR,
   subtree: VAULT_SUBTREE,
   git: Bun.env.VAULT_GIT !== "0",
   debounceMs: Number(Bun.env.VAULT_COMMIT_DEBOUNCE_MS) || 3000,
@@ -91,17 +104,19 @@ function broadcast(ev: WatchEvent): void {
 
 // fs.watch 로 vault 변경 감지 → VaultWatchEvent 로 정규화.
 // rename 이벤트는 notify 처럼 from/to 를 못 주므로 존재 여부로 created/deleted 판정.
-if (existsSync(VAULT_DIR)) {
+// 같은 감시를 brain(VAULT_DIR, rel 그대로)과 보관함(ARCHIVE_DIR, rel 앞에 `보관함/`)에 건다.
+function watchRoot(root: string, relPrefix: string): void {
+  if (!existsSync(root)) return;
   try {
-    fsWatch(VAULT_DIR, { recursive: true }, (event, filename) => {
+    fsWatch(root, { recursive: true }, (event, filename) => {
       if (!filename) return;
-      const rel = filename.toString();
+      const rel = relPrefix + filename.toString();
       const segs = rel.split("/");
       // dot-prefix 세그먼트가 어디든 끼면 무시 — `.git/**` 내부 churn(커밋마다 폭주),
-      // `.trash/`, `.icloud` placeholder 등. atomic write tmp 도 제외.
+      // `.trash/`, `.icloud` placeholder, 보관함 `녹음-meta/.stt/**` 등. atomic write tmp 도 제외.
       if (segs.some((s) => s.startsWith("."))) return;
       if (rel.endsWith(".tmp")) return;
-      const abs = join(VAULT_DIR, rel);
+      const abs = join(root, filename.toString());
       if (event === "rename") {
         // fs.watch 의 "rename" = 생성 또는 삭제. 존재 여부로 구분.
         broadcast(
@@ -117,6 +132,8 @@ if (existsSync(VAULT_DIR)) {
     console.warn("[server] fs.watch 실패(무시):", (e as Error).message);
   }
 }
+watchRoot(VAULT_DIR, "");
+watchRoot(ARCHIVE_DIR, ARCHIVE_PREFIX);
 
 // ── HTTP 헬퍼 ────────────────────────────────────────────────────────────────
 function json(data: unknown, status = 200): Response {
@@ -206,6 +223,15 @@ async function handle(req: Request): Promise<Response> {
   // ── /api/health (T9 — air fallback 헬스체크 + 모니터링) ────────────────────
   if (pathname === "/api/health" && req.method === "GET") {
     return json({ ok: true, vaultDir: VAULT_DIR, pid: process.pid, uptime: process.uptime() });
+  }
+
+  // ── /api/company-repos — 회사 저장소 목록(포트폴리오 카드를 public/personal 로 가르는 기준) ──
+  if (pathname === "/api/company-repos" && req.method === "GET") {
+    try {
+      return json(parseCompanyRepos(await readFile(COMPANY_REPOS_FILE, "utf8")));
+    } catch {
+      return err(`회사 저장소 목록을 읽지 못했습니다: ${COMPANY_REPOS_FILE}`, 500);
+    }
   }
 
   // ── /api/attachment (T3 — asset:// 대체: vault 안 이미지 서빙) ──────────────
@@ -467,7 +493,7 @@ function handleShellStream(req: Request): Response {
   });
 }
 
-// ── /api/attachment?path= — asset:// 대체. VAULT_DIR 밑 파일을 서빙. ──────────
+// ── /api/attachment?path= — asset:// 대체. VAULT_DIR(또는 `보관함/…` = ARCHIVE_DIR) 밑 파일을 서빙. ──────────
 // vaultCore 의 traversal 가드(joinVaultAbs)를 readBinary 가 경유하므로 재사용.
 async function handleAttachment(url: URL): Promise<Response> {
   const rel = url.searchParams.get("path");
@@ -550,5 +576,5 @@ process.on("SIGINT", () => void shutdown());
 const server = Bun.serve({ port: PORT, hostname: HOST, fetch: handle, idleTimeout: 255 } as any);
 console.log(
   `[server] goodsoob-memory listening on http://${server.hostname}:${server.port}` +
-    ` — VAULT_DIR=${VAULT_DIR}`,
+    ` — VAULT_DIR=${VAULT_DIR} ARCHIVE_DIR=${ARCHIVE_DIR}`,
 );

@@ -25,7 +25,7 @@ function entry(over: Partial<RecordingEntry> = {}): RecordingEntry {
 }
 
 function memo(uid: string, title: string, audio: string[] = [BASE]): MemoRef {
-  return { id: `inbox/${uid}.md`, uid, title, date: null, mtime: 0, audio };
+  return { id: `personal/inbox/${uid}.md`, uid, title, date: null, mtime: 0, audio };
 }
 
 function item(e: RecordingEntry, memos: MemoRef[] = [], trashed: MemoRef[] = []) {

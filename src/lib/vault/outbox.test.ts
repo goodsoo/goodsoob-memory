@@ -34,8 +34,8 @@ afterEach(async () => {
 describe("outbox — enqueue/persist/순서", () => {
   it("enqueue 하면 저장되고 count 가 증가한다", async () => {
     expect(await countOps()).toBe(0);
-    await enqueueOp({ type: "write", path: "notes/a.md", content: "A" });
-    await enqueueOp({ type: "write", path: "notes/b.md", content: "B" });
+    await enqueueOp({ type: "write", path: "personal/notes/a.md", content: "A" });
+    await enqueueOp({ type: "write", path: "personal/notes/b.md", content: "B" });
     expect(await countOps()).toBe(2);
   });
 
@@ -51,7 +51,7 @@ describe("outbox — enqueue/persist/순서", () => {
   });
 
   it("deleteOp 로 개별 op 를 제거한다", async () => {
-    const rec = await enqueueOp({ type: "mkdir", path: "notes" });
+    const rec = await enqueueOp({ type: "mkdir", path: "personal/notes" });
     expect(await countOps()).toBe(1);
     await deleteOp(rec.id!);
     expect(await countOps()).toBe(0);
@@ -74,9 +74,9 @@ describe("offlineAdapter — enqueue-vs-direct + flush", () => {
     inner.setRoot("/vault");
     const off = createOfflineAdapter({ inner, installTriggers: false });
     off.setRoot("/vault");
-    await off.write("notes/a.md", "hello");
+    await off.write("personal/notes/a.md", "hello");
     expect(await countOps()).toBe(0);
-    expect(await inner.read("notes/a.md")).toBe("hello");
+    expect(await inner.read("personal/notes/a.md")).toBe("hello");
   });
 
   it("네트워크 실패 시 op 를 outbox 에 큐잉하고 낙관적으로 resolve", async () => {
@@ -88,13 +88,13 @@ describe("offlineAdapter — enqueue-vs-direct + flush", () => {
       .mockRejectedValue(new Error("vault 서버 연결 실패: /api/vault/write"));
     const off = createOfflineAdapter({ inner, installTriggers: false });
     off.setRoot("/vault");
-    const meta = await off.write("notes/a.md", "queued");
+    const meta = await off.write("personal/notes/a.md", "queued");
     expect(meta.size).toBe("queued".length); // throw 안 하고 낙관 응답
     expect(await countOps()).toBe(1);
     const ops = await listOps();
     expect(ops[0].op).toEqual({
       type: "write",
-      path: "notes/a.md",
+      path: "personal/notes/a.md",
       content: "queued",
     });
   });

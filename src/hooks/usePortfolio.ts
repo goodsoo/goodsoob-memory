@@ -4,9 +4,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ATTACHMENTS_DIR,
   PORTFOLIO_DIR,
-  PORTFOLIO_TRASH_DIR,
+  attachmentsDirOf,
+  trashDirOf,
   createManualPortfolioWork,
   createPortfolioFolder,
   deletePortfolioFolder,
@@ -33,6 +33,8 @@ import {
   type TrashedPortfolioWork,
 } from "../api/portfolio";
 import { useVault } from "../lib/vault/useVault";
+import { portfolioDirOfPath } from "../lib/paths";
+import { fetchCompanyRepos } from "../api/companyRepos";
 import { patchFrontmatter } from "../lib/vault/parser";
 
 const worksKey = ["portfolio"] as const;
@@ -144,8 +146,13 @@ export function useDeletePortfolioWork() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (slug: string) => {
-      const cardPath = portfolioWorkPath(slug);
-      await adapter.mkdir(PORTFOLIO_TRASH_DIR);
+      // 카드가 있는 쪽(public·personal)의 휴지통·첨부로 — 목록 캐시의 실제 filePath 기준.
+      const list = qc.getQueryData<PortfolioWorkMeta[]>(worksKey);
+      const cardPath =
+        list?.find((w) => w.prSlug === slug)?.filePath ?? portfolioWorkPath(slug);
+      const dir = portfolioDirOfPath(cardPath) ?? PORTFOLIO_DIR;
+      const trashDir = trashDirOf(dir);
+      await adapter.mkdir(trashDir);
       const stamp = new Date()
         .toISOString()
         .replace(/[:.]/g, "-")
@@ -153,16 +160,16 @@ export function useDeletePortfolioWork() {
       // 카드 파일 이동
       await adapter.rename(
         cardPath,
-        `${PORTFOLIO_TRASH_DIR}/${stamp}-${slug}.md`,
+        `${trashDir}/${stamp}-${slug}.md`,
       );
       watcher.markSelfWrite(cardPath);
       // _attachments/{slug}/ 짝 이동 — best effort, 없으면 skip
-      const attachDir = `${ATTACHMENTS_DIR}/${slug}`;
+      const attachDir = `${attachmentsDirOf(dir)}/${slug}`;
       try {
         if (await adapter.exists(attachDir)) {
           await adapter.rename(
             attachDir,
-            `${PORTFOLIO_TRASH_DIR}/${stamp}-attachments-${slug}`,
+            `${trashDir}/${stamp}-attachments-${slug}`,
           );
         }
       } catch {
@@ -419,8 +426,11 @@ export function useGhSync() {
               .slice(0, 10);
           }
         }
+        // 회사 저장소 목록(서버 /api/company-repos) — 못 읽으면 회사 카드가 personal 로 잘못 가므로 sync 를 멈춘다.
+        const companyRepos = await fetchCompanyRepos();
         const result = await syncPortfolio(adapter, {
           since,
+          companyRepos,
           signal: controller.signal,
           onProgress: (current, total) => {
             // stale callId 면 progress 도 무시 — cancel 이후 hang 풀린 호출 보호.

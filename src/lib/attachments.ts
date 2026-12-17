@@ -1,14 +1,19 @@
 // 메모 본문 (편집 모드 textarea) 안 이미지 paste / drag&drop 저장 helpers.
 //
-// 저장 경로: `{baseDir}/_attachments/{slug}/{N}.{ext}`. 메모는 baseDir=""
-// (= brain root 의 `_attachments/`, brain 기존 컨벤션과 일치), slug = 메모 title
-// kebab-case (fallback uid). portfolio 카드의
-// `_portfolio/_attachments/{slug}/before-N.{ext}` 와 같은 패턴 — 자산 위치 일관.
+// 저장 경로: 메모(baseDir="") = 보관함 `보관함/{public|personal|미분류}/_attachments/{slug}/{N}.{ext}`
+// (brain 밖 — src/lib/paths.ts. scope = 메모가 속한 brain 칸), slug = 메모 uid.
+// 포트폴리오(baseDir=PORTFOLIO_DIR)는 brain 안 `{baseDir}/_attachments/{slug}/before-N.{ext}`.
 //
-// 본문에는 vault root 기준 상대 path 로 `![](_attachments/{slug}/{N}.{ext})`
+// 본문에는 vault root 기준 상대 path 로 `![](보관함/personal/_attachments/{slug}/{N}.{ext})`
 // 박힘. MarkdownView 의 `resolveImageSrc` → `vaultAssetSrc` 가 그대로 처리.
 
 import type { VaultAdapter } from "./vault/adapter";
+import {
+  ATTACHMENTS_DIRNAME,
+  BRAIN_ROOTS,
+  attachmentScopeOfPage,
+  attachmentsRel,
+} from "./paths";
 
 const MIME_EXT: Record<string, string> = {
   "image/png": "png",
@@ -36,7 +41,7 @@ export function kebabCase(s: string): string {
     .toLowerCase();
 }
 
-// `_attachments/{slug}/` 안 `{n}.{ext}` 패턴 파일들 보고 다음 N 반환. 빈/없음 → 1.
+// 첨부 폴더 안 `{n}.{ext}` 패턴 파일들 보고 다음 N 반환. 빈/없음 → 1.
 export async function nextAttachmentIndex(
   adapter: VaultAdapter,
   dir: string,
@@ -59,7 +64,9 @@ export async function nextAttachmentIndex(
 }
 
 export interface SaveAttachmentOpts {
-  baseDir: string; // "" = vault root. 예: 메모는 "", 포트폴리오는 "_portfolio"
+  baseDir: string; // "" = 메모 첨부(보관함). 예: 메모는 "", 포트폴리오는 PORTFOLIO_DIR
+  /** baseDir="" 일 때 어느 scope(public|personal) 보관함에 둘지 정하는 메모 path. 없으면 personal. */
+  pagePath?: string;
   slug: string; // 메모 단위 폴더명 — title kebab-case 또는 uid fallback
   file: File | Blob;
   // file.type 이 비어있을 때 (일부 clipboard 경로) override. 없으면 file.type 사용.
@@ -77,8 +84,8 @@ export async function saveAttachment(
   if (!ext) throw new Error(`unsupported image mime: ${mime || "(empty)"}`);
   if (!opts.slug) throw new Error("slug required");
   const dir = opts.baseDir
-    ? `${opts.baseDir}/_attachments/${opts.slug}`
-    : `_attachments/${opts.slug}`;
+    ? `${opts.baseDir}/${ATTACHMENTS_DIRNAME}/${opts.slug}`
+    : `${attachmentsRel(attachmentScopeOfPage(opts.pagePath))}/${opts.slug}`;
   await adapter.mkdir(dir);
   const n = await nextAttachmentIndex(adapter, dir);
   const relPath = `${dir}/${n}.${ext}`;
@@ -105,19 +112,23 @@ export function extractAttachmentRefs(body: string): string[] {
   return out;
 }
 
-// orphan = `{baseDir}/_attachments/*/*` 안 첨부 파일 중 활성 + 휴지통 메모 어디서도
+// orphan = (baseDir="" 면 보관함 public·personal·미분류 의 `_attachments/*/*`, 아니면 `{baseDir}/_attachments/*/*`) 안 첨부 파일 중 활성 + 휴지통 메모 어디서도
 // 참조 안 하는 것. 휴지통도 검사 — 복원 시 깨짐 방지. 호출자가 결과 받아 size 합산이나
 // 삭제 결정.
 export async function findOrphanAttachments(
   adapter: VaultAdapter,
   baseDir: string,
 ): Promise<string[]> {
-  const attachmentsRoot = baseDir ? `${baseDir}/_attachments` : `_attachments`;
-  let files: string[];
-  try {
-    files = await adapter.listRecursive(attachmentsRoot);
-  } catch {
-    return [];
+  const attachmentsRoots = baseDir
+    ? [`${baseDir}/${ATTACHMENTS_DIRNAME}`]
+    : BRAIN_ROOTS.map((r) => attachmentsRel(r));
+  const files: string[] = [];
+  for (const root of attachmentsRoots) {
+    try {
+      files.push(...(await adapter.listRecursive(root)));
+    } catch {
+      // 해당 scope 첨부 폴더 없음 — skip
+    }
   }
   if (files.length === 0) return [];
 

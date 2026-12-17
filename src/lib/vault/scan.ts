@@ -5,12 +5,13 @@ import {
   patchFrontmatter,
   patchBody,
 } from "./parser";
+import { INBOX_DIR } from "../paths";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types — UI/hooks 가 다루는 형태
 
 export interface MeetingMeta {
-  id: string; // 메인 파일 path (e.g. "notes/2026-05-16-팀-주간회의.md")
+  id: string; // 메인 파일 path (e.g. "personal/notes/2026-05-16-팀-주간회의.md")
   uid: string; // frontmatter 의 영구 id (uuid). path 변해도 그대로. cache key 의 진실.
   title: string;
   date: string | null;
@@ -78,7 +79,7 @@ export function isSyncNoiseFile(path: string): boolean {
 
 // 메모장은 vault(= brain) 폴더 **전체**를 노트로 띄운다 — 특정 `notes/` 하위가
 // 아니라 root 재귀. 단 "앱/시스템 소유" 네임스페이스는 노트가 아니다:
-//   - `_` 로 시작하는 세그먼트 = 앱 소유(`_portfolio` 등) 또는 자산(`_attachments`) / 비공개(`_sensitive`).
+//   - `_` 로 시작하는 세그먼트 = 앱 소유(`_portfolio` 등) 또는 자산(`_attachments`) / 비공개(`_sensitive` — 첨부·`_sensitive` 는 이제 brain 밖 보관함이라 사실상 brain 엔 없음).
 //   - `.` 로 시작하는 세그먼트 = dot (`.git` / `.backups` / `.trash` …).
 // 사람이 만든 brain 폴더(`development` / `me` / `work` …)는 전부 노트.
 // 경로 어느 세그먼트든 `_`/`.` 로 시작하면 노트에서 제외 (nested `foo/_attachments/...` 포함).
@@ -497,7 +498,7 @@ export async function scanMeetings(adapter: VaultAdapter): Promise<MeetingMeta[]
   const results: MeetingMeta[] = [];
   for (const { path, content, meta } of entries) {
     if (!path.endsWith(".md")) continue;
-    if (isNonNotePath(path)) continue; // _portfolio/_attachments/.git 등 비노트 네임스페이스 제외
+    if (isNonNotePath(path)) continue; // personal/_portfolio/_attachments/.git 등 비노트 네임스페이스 제외
     if (isMeetingSidecar(path)) continue; // sidecar 는 scan 대상 X
     if (isSyncNoiseFile(path)) continue; // iCloud/Dropbox 충돌·placeholder skip
     try {
@@ -674,7 +675,7 @@ export async function ensureVaultStructure(
   adapter: VaultAdapter,
 ): Promise<void> {
   // 메모장은 brain root 전체를 노트로 쓴다 — `notes/` 전용 폴더를 더 만들지 않는다.
-  // 새 노트 기본 저장 위치 = `inbox/` (brain 의 미분류 캡처 폴더).
-  await adapter.mkdir("inbox");
+  // 새 노트 기본 저장 위치 = `personal/inbox/` (brain 의 미분류 캡처 폴더).
+  await adapter.mkdir(INBOX_DIR);
   // portfolio 폴더(_portfolio)는 첫 sync 때 생성 — 여기서 미리 만들지 않음.
 }

@@ -7,6 +7,7 @@ import { rankLinkCandidates, type MemoRef, type RecordingItem } from "../../lib/
 import { processingErrorMessage } from "../../lib/recordings/processing";
 import { Text } from "../common/Text";
 import { recordingErrorMessage } from "./recordingLabels";
+import { INBOX_DIR } from "../../lib/paths";
 
 export const SEND_NOTICE =
   "보내면 음성 기록이 이 메모로 옮겨집니다. 그 뒤에는 녹음 화면에서 고칠 수 없고 메모의 음성 기록에서 고칩니다.";
@@ -60,7 +61,7 @@ function SendBody({ item, remaining, flush, onSent }: Omit<Props, "open" | "onCl
   const [query, setQuery] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [title, setTitle] = useState("");
-  const [folder, setFolder] = useState("inbox");
+  const [folder, setFolder] = useState(INBOX_DIR);
   const [busy, setBusy] = useState(false);
   // complete 는 성공했는데 link 가 실패한 뒤 다시 시도할 때 complete 를 또 부르지 않게.
   const completedRef = useRef(false);

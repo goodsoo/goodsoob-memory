@@ -435,6 +435,7 @@ export function PortfolioDetailModal({ work, onClose }: Props) {
               <div className="flex-1">
                 <ScreenshotDropzone
                   prSlug={work.prSlug}
+                  cardPath={work.filePath}
                   existing={fm.screenshots}
                   label="before"
                 />
@@ -442,6 +443,7 @@ export function PortfolioDetailModal({ work, onClose }: Props) {
               <div className="flex-1">
                 <ScreenshotDropzone
                   prSlug={work.prSlug}
+                  cardPath={work.filePath}
                   existing={fm.screenshots}
                   label="after"
                 />

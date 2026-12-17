@@ -49,11 +49,11 @@ describe("createMeetingFolder", () => {
 });
 
 describe("createMeeting — folder", () => {
-  it("folder 미지정 → inbox (inbox/{slug}.md)", async () => {
+  it("folder 미지정 → personal/inbox (personal/inbox/{slug}.md)", async () => {
     const adapter = createMemoryAdapter();
     adapter.setRoot("/vault");
     const m = await createMeeting(adapter, { title: "회의" });
-    expect(m.id).toBe("inbox/회의.md");
+    expect(m.id).toBe("personal/inbox/회의.md");
   });
 
   it("folder 지정 → 그 폴더 안에 생성", async () => {
@@ -104,7 +104,7 @@ describe("countMeetingsInFolder", () => {
 
     expect(await countMeetingsInFolder(adapter, "work")).toBe(2);
     expect(await countMeetingsInFolder(adapter, "work/2026")).toBe(1);
-    expect(await countMeetingsInFolder(adapter, "personal")).toBe(0);
+    expect(await countMeetingsInFolder(adapter, "elsewhere")).toBe(0);
   });
 });
 
@@ -292,35 +292,35 @@ describe("frontmatter audio", () => {
   it("list/full/trash 모두 audio 노출, 저장 시 audio 보존, 없는 파일엔 안 씀", async () => {
     const adapter = createMemoryAdapter();
     adapter.setRoot("/vault");
-    await adapter.write("inbox/a.md", raw("audio:\n  - rec-1\n  - 2026\n"));
-    await adapter.write("inbox/b.md", raw("").replace("u-1", "u-2"));
+    await adapter.write("personal/inbox/a.md", raw("audio:\n  - rec-1\n  - 2026\n"));
+    await adapter.write("personal/inbox/b.md", raw("").replace("u-1", "u-2"));
 
     const list = await listMeetings(adapter);
-    expect(list.find((m) => m.id === "inbox/a.md")?.audio).toEqual(["rec-1", "2026"]);
-    expect(list.find((m) => m.id === "inbox/b.md")?.audio).toEqual([]);
+    expect(list.find((m) => m.id === "personal/inbox/a.md")?.audio).toEqual(["rec-1", "2026"]);
+    expect(list.find((m) => m.id === "personal/inbox/b.md")?.audio).toEqual([]);
 
-    await updateMeeting(adapter, "inbox/a.md", {
+    await updateMeeting(adapter, "personal/inbox/a.md", {
       content: "수정",
       tags: ["x"],
       pinned: true,
       date: "2026-01-01",
     });
-    await updateMeeting(adapter, "inbox/b.md", { content: "수정", pinned: true });
-    const a = await getMeeting(adapter, "inbox/a.md");
+    await updateMeeting(adapter, "personal/inbox/b.md", { content: "수정", pinned: true });
+    const a = await getMeeting(adapter, "personal/inbox/a.md");
     expect(a.audio).toEqual(["rec-1", "2026"]);
     expect(a.content).toContain("수정");
-    expect(await adapter.read("inbox/a.md")).toContain("audio:");
-    expect(await adapter.read("inbox/b.md")).not.toContain("audio");
+    expect(await adapter.read("personal/inbox/a.md")).toContain("audio:");
+    expect(await adapter.read("personal/inbox/b.md")).not.toContain("audio");
 
-    const trashId = await deleteMeeting(adapter, "inbox/a.md");
+    const trashId = await deleteMeeting(adapter, "personal/inbox/a.md");
     const trashed = await listDeletedMeetings(adapter);
     expect(trashed[0].audio).toEqual(["rec-1", "2026"]);
     // 되돌리기 토스트(DS U2): deleteMeeting 이 돌려준 trashId 로 바로 복원된다.
     expect(trashId).toBe(trashed[0].id);
     // 되돌리기는 원래 폴더 자리로(휴지통 복원은 root).
-    const restored = await undoDeleteMeeting(adapter, trashId, "inbox/a.md");
+    const restored = await undoDeleteMeeting(adapter, trashId, "personal/inbox/a.md");
     expect(restored.audio).toEqual(["rec-1", "2026"]);
-    expect(await adapter.exists("inbox/a.md")).toBe(true);
+    expect(await adapter.exists("personal/inbox/a.md")).toBe(true);
     expect(await adapter.exists(trashId)).toBe(false);
   });
 });

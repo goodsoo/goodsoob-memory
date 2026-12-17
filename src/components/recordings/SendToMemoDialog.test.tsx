@@ -86,7 +86,7 @@ beforeEach(() => {
   toastShow.mockClear();
   completeMock.mockClear();
   linkMock.mockClear();
-  memos = [{ id: "inbox/회의.md", uid: "u1", title: "주간 회의", date: "2026-11-05", mtime: 0, audio: [] }];
+  memos = [{ id: "personal/inbox/회의.md", uid: "u1", title: "주간 회의", date: "2026-11-05", mtime: 0, audio: [] }];
 });
 afterEach(cleanup);
 
@@ -146,6 +146,6 @@ describe("SendToMemoDialog", () => {
     fireEvent.change(screen.getByPlaceholderText("제목을 입력하세요"), { target: { value: "새 회의" } });
     fireEvent.click(screen.getByRole("button", { name: "새 메모로 보내기" }));
     await waitFor(() => expect(p.onSent).toHaveBeenCalledTimes(1));
-    expect(linkMock).toHaveBeenCalledWith({ base: BASE, newMemo: { title: "새 회의", folder: "inbox" } });
+    expect(linkMock).toHaveBeenCalledWith({ base: BASE, newMemo: { title: "새 회의", folder: "personal/inbox" } });
   });
 });

@@ -11,7 +11,7 @@
  * ffmpeg/python/claude 호출은 `StepExecutors` 로 주입 — 기본 구현은 server/jobExecutors.ts.
  * 테스트는 stub executor 를 넘긴다 (실제 diarize/whisper/claude 절대 실행 안 함).
  *
- * 산출물 (전부 `<보관함>/녹음-meta/.stt/<base>/`):
+ * 산출물 (전부 `<보관함>/personal/녹음-meta/.stt/<base>/`):
  *   diar.tsv · 화자분리.txt · normalize.log · corrections.json · corrections.partial.json ·
  *   anchored.json · job.json · job.log(stdout/stderr, 서버가 연결)
  * WAV 는 `<tmpDir>/<base>.wav` (끝나면 성공·실패 무관 삭제).
